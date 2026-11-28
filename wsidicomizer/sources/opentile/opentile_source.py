@@ -226,7 +226,12 @@ class OpenTileSource(DicomizerSource):
             )
         return OpenTileAssociatedImageData(
             self._tiler.labels[0],
-            self._encoder,
+            self._encoders.for_pixel_format(
+                PixelFormat.from_dtype(
+                    self._tiler.labels[0].samples_per_pixel,
+                    self._tiler.labels[0].np_dtype,
+                )
+            ),
             self._force_transcoding,
             image_coordinate_system=label_image_coordinate_system,
         )
@@ -241,7 +246,12 @@ class OpenTileSource(DicomizerSource):
             )
         return OpenTileAssociatedImageData(
             self._tiler.overviews[0],
-            self._encoder,
+            self._encoders.for_pixel_format(
+                PixelFormat.from_dtype(
+                    self._tiler.overviews[0].samples_per_pixel,
+                    self._tiler.overviews[0].np_dtype,
+                )
+            ),
             self._force_transcoding,
             image_coordinate_system=overview_image_coordinate_system,
         )
@@ -254,7 +264,12 @@ class OpenTileSource(DicomizerSource):
             self._tiler.thumbnails[0],
             self.base_metadata.pyramid.image,
             self.metadata.pyramid.image,
-            self._encoder,
+            self._encoders.for_pixel_format(
+                PixelFormat.from_dtype(
+                    self._tiler.thumbnails[0].samples_per_pixel,
+                    self._tiler.thumbnails[0].np_dtype,
+                )
+            ),
             self._volume_imaged_size,
             self._force_transcoding,
         )

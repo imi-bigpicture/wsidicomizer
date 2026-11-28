@@ -211,7 +211,7 @@ class MiraxSource(DicomizerSource):
         return PixelAssociatedImageData(
             image,
             self._mrxs.fill_color,
-            self._encoder,
+            self._encoders.for_pillow_image(image),
             image_coordinate_system=image_coordinate_system,
         )
 
@@ -227,7 +227,7 @@ class MiraxSource(DicomizerSource):
         return PixelAssociatedImageData(
             image,
             self._mrxs.fill_color,
-            self._encoder,
+            self._encoders.for_pillow_image(image),
             image_coordinate_system=image_coordinate_system,
         )
 
@@ -244,5 +244,5 @@ class MiraxSource(DicomizerSource):
             self._mrxs.dimensions,
             self._mrxs.scan_dimensions,
             self.metadata.pyramid.image,
-            self._encoder,
+            self._encoders.for_pillow_image(image),
         )

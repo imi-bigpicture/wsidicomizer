@@ -12,12 +12,13 @@
 #    See the License for the specific language governing permissions and
 #    limitations under the License.
 
-"""Selection of the encoder of a source."""
+"""Selection of the encoders of the images of a source."""
 
 from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
+from PIL.Image import Image
 from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings
 from wsidicom.codec import Settings as EncodingSettings
 
@@ -37,6 +38,18 @@ class PixelFormat:
         count than one is color."""
         return cls(1 if samples_per_pixel == 1 else 3, np.dtype(dtype).itemsize * 8)
 
+    @classmethod
+    def from_pillow_image(cls, image: Image) -> "PixelFormat | None":
+        """Create from a Pillow image, or return None if it is not grayscale or
+        RGB(A)."""
+        if image.mode == "L":
+            return cls(1, 8)
+        if image.mode.startswith("I;16"):
+            return cls(1, 16)
+        if image.mode in ("RGB", "RGBA"):
+            return cls(3, 8)
+        return None
+
     def matches(self, encoder: Encoder) -> bool:
         """Return True if an encoder encodes this number of samples and bits.
 
@@ -53,8 +66,8 @@ class PixelFormat:
 
 
 class EncoderSelector:
-    """Selects the encoder of a source, from the supplied encoder or settings,
-    or from the defaults."""
+    """Selects the encoders of the images of a source, from the supplied encoder
+    or settings, or from the defaults."""
 
     def __init__(
         self, encoding: Encoder | EncodingSettings | None, pyramid: PixelFormat
@@ -91,6 +104,31 @@ class EncoderSelector:
                 "that can encode them."
             )
         return encoder
+
+    def for_pixel_format(self, pixel_format: PixelFormat) -> Encoder:
+        """Return the encoder for an image, such as a label, that can have another
+        pixel format than the pyramid.
+
+        An image with the pixel format of the pyramid, and any image when an
+        encoder was supplied, uses the encoder of the pyramid. Else the supplied
+        settings are adapted to the image, and the default for the image is used
+        if there are none or they do not match it.
+        """
+        if pixel_format == self._pyramid or isinstance(self._encoding, Encoder):
+            return self.pyramid_encoder
+        if self._encoding is not None:
+            encoder = self._create_encoder(self._encoding, pixel_format)
+            if pixel_format.matches(encoder):
+                return encoder
+        return self._default_encoder(pixel_format)
+
+    def for_pillow_image(self, image: Image) -> Encoder:
+        """Return the encoder for an image, see `for_pixel_format()`. Images that
+        are not grayscale or RGB(A) use the encoder of the pyramid."""
+        pixel_format = PixelFormat.from_pillow_image(image)
+        if pixel_format is None:
+            return self.pyramid_encoder
+        return self.for_pixel_format(pixel_format)
 
     @staticmethod
     def _create_encoder(

@@ -177,7 +177,7 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             label_image,
             self._blank_color,
-            self._encoder,
+            self._encoders.for_pillow_image(label_image),
             image_coordinate_system=label_image_coordinate_system,
         )
 
@@ -195,7 +195,7 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             overview_image,
             self._blank_color,
-            self._encoder,
+            self._encoders.for_pillow_image(overview_image),
             image_coordinate_system=overview_image_coordinate_system,
         )
 
@@ -212,7 +212,7 @@ class OpenSlideLikeSource(DicomizerSource):
             self._base_level_size,
             Size.from_tuple(self._level_dimensions[0]),
             self.metadata.pyramid.image,
-            self._encoder,
+            self._encoders.for_pillow_image(label_image),
         )
 
     def _get_associated_image(

@@ -276,7 +276,7 @@ class WsiDicomizer(WsiDicom):
         encoding: Optional[Union[EncodingSettings, Encoder]] = None,
             Encoding setting or encoder to use for images that cannot be passed
             through, or for all images if `force_transcoding=True`. Bits and
-            channels that settings do not give are taken from the slide, while an
+            channels that settings do not give are taken from the images, while an
             encoder is used as it is. If None, each source picks a default
             matching its pixel format. With
             `JpegSettings(optimize=True)`, JPEG Baseline images that are passed

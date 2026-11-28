@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The czi source keeps decoded blocks in the decoded frame cache of the source, sized in bytes, instead of a cache of its own. The cache has the size of the wsidicom `decoded_frame_cache_size` setting, or is enlarged to hold the blocks of two neighbouring rows of tiles, up to `max_decoded_frame_cache_size`. The `czi_block_cache_size` setting is removed.
 - Decoded stored tiles of MIRAX slides, and of Trestle and Ventana slides whose overlapping tiles are composed, are kept in the decoded frame cache of the source instead of caches of their own, and a tile that several threads ask for at once is decoded by one of them. `MiraxReader` no longer caches decoded tiles, and its `tile_cache` argument is removed.
 - Requires wsidicom 0.38, for `Settings.adapted_to()`.
-- Bits and channels that the settings given as `encoding` or with the `--format` options of the cli do not give are taken from the slide, so that for instance `--format jpeg2000` encodes a 16-bit grayscale slide as such. Sources accept settings as well as an `Encoder`.
+- Bits and channels that the settings given as `encoding` or with the `--format` options of the cli do not give are taken from the images, so that for instance `--format jpeg2000` encodes a 16-bit grayscale slide as such. Sources accept settings as well as an `Encoder`.
+- Labels, overviews and thumbnails that are encoded anew get an encoder for their own pixel format, unless an `Encoder` is given as `encoding`.
 - A color slide deeper than 8 bits is encoded with its bits, by default as JPEG 2000. It was previously encoded as 8-bit JPEG holding only the low byte of each sample, unless an `encoding` was given.
 - An `Encoder`, or settings with bits or channels given, that do not match the slide in color or grayscale or in bits raise `ValueError` when the slide is opened, also if the tiles of the slide would be copied without using them.
 

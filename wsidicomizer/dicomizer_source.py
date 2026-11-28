@@ -106,7 +106,7 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         encoder: Encoder | EncodingSettings | None
             Encoder or encoding settings to use. Pyramid is always re-encoded
             using them. Bits and channels that the settings do not give are
-            taken from the slide. An encoder is used as it is. If None, the
+            taken from the images. An encoder is used as it is. If None, the
             source picks a default matching its pixel format.
         tile_size: Optional[int]
             Tile size to use. If None, the default tile size is used.
@@ -151,7 +151,7 @@ class DicomizerSource(Source, metaclass=ABCMeta):
 
     @cached_property
     def _encoders(self) -> EncoderSelector:
-        """Selects the encoder of the source."""
+        """Selects the encoder of each image of the source."""
         return EncoderSelector(self._provided_encoder, self._pixel_format)
 
     @property

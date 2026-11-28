@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 import tifffile
 from click.testing import CliRunner, Result
+from PIL import Image
 from pydicom.uid import HTJ2K, JPEG2000, UID, JPEGBaseline8Bit
 from wsidicom import WsiDicom
 from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings
@@ -32,6 +33,10 @@ from wsidicom.codec.settings import (
 )
 
 from wsidicomizer.cli import main
+from wsidicomizer.sources.openslide_like.openslide_like_source import (
+    OpenSlideLikeAssociatedImageType,
+)
+from wsidicomizer.sources.tiffslide import TiffSlideSource
 from wsidicomizer.wsidicomizer import SourceIdentifier, WsiDicomizer
 
 # pydicom does not name this transfer syntax
@@ -157,6 +162,96 @@ class TestCliEncoding:
                 encoding=encoding,
                 preferred_source=SourceIdentifier.TIFFSLIDE,
             )
+
+    @staticmethod
+    def write_deep_slide_with_color_label(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> Path:
+        """Write a 16-bit grayscale slide, and have the tiffslide source give it
+        an RGB label, as a tiff holds none."""
+        label = Image.new("RGB", (64, 64), (200, 30, 30))
+        monkeypatch.setattr(
+            TiffSlideSource,
+            "_get_associated_image",
+            lambda source, image_type: (
+                label if image_type == OpenSlideLikeAssociatedImageType.LABEL else None
+            ),
+        )
+        return TestCliEncoding.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512), np.uint16
+        )
+
+    @pytest.mark.parametrize(
+        ["encoding", "expected_label"],
+        [
+            (None, (JPEGBaseline8Bit, "YBR_FULL_422", 8)),
+            (Jpeg2kSettings(), (JPEG2000, "YBR_ICT", 8)),
+        ],
+    )
+    def test_color_label_of_grayscale_slide_is_encoded_in_color(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        encoding: Settings | None,
+        expected_label: tuple[UID, str, int],
+    ):
+        # Arrange
+        input_path = self.write_deep_slide_with_color_label(tmp_path, monkeypatch)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path,
+            output_path,
+            encoding=encoding,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        with WsiDicom.open(output_path) as wsi:
+            assert wsi.labels is not None
+            image_data = wsi.labels[0].default_instance.image_data
+            assert (
+                image_data.transfer_syntax,
+                image_data.photometric_interpretation,
+                image_data.bits,
+            ) == expected_label
+            red, green, blue = np.asarray(wsi.read_label())[32, 32]
+            assert red > 150 and green < 80 and blue < 80
+
+    def test_given_bits_not_matching_label_give_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        # Arrange
+        input_path = self.write_deep_slide_with_color_label(tmp_path, monkeypatch)
+
+        # Act & Assert
+        with pytest.raises(ValueError, match="must match image data bits"):
+            WsiDicomizer.convert(
+                input_path,
+                tmp_path.joinpath("output"),
+                encoding=Jpeg2kSettings(bits=16),
+                preferred_source=SourceIdentifier.TIFFSLIDE,
+            )
+
+    def test_given_bits_not_matching_label_convert_without_label(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        # Arrange
+        input_path = self.write_deep_slide_with_color_label(tmp_path, monkeypatch)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path,
+            output_path,
+            encoding=Jpeg2kSettings(bits=16),
+            include_label=False,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        assert self.base_level_format(output_path) == (JPEG2000, "MONOCHROME2", 16)
 
     def test_deep_color_slide_without_encoding_is_encoded_with_its_bits(
         self, tmp_path: Path

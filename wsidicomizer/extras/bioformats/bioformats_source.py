@@ -183,16 +183,26 @@ class BioformatsSource(DicomizerSource):
     def _create_label_image_data(self) -> BaseDicomizerImageData | None:
         if self._label_image_index is None:
             return None
-        return BioformatsImageData(
-            self._reader, self._tile_size, self._encoder, self._label_image_index, 0
+        index = self._label_image_index
+        encoder = self._encoders.for_pixel_format(
+            PixelFormat.from_dtype(
+                self._reader.samples_per_pixel(index),
+                self._reader.dtype(index),
+            )
         )
+        return BioformatsImageData(self._reader, self._tile_size, encoder, index, 0)
 
     def _create_overview_image_data(self) -> BaseDicomizerImageData | None:
         if self._overview_image_index is None:
             return None
-        return BioformatsImageData(
-            self._reader, self._tile_size, self._encoder, self._overview_image_index, 0
+        index = self._overview_image_index
+        encoder = self._encoders.for_pixel_format(
+            PixelFormat.from_dtype(
+                self._reader.samples_per_pixel(index),
+                self._reader.dtype(index),
+            )
         )
+        return BioformatsImageData(self._reader, self._tile_size, encoder, index, 0)
 
     def _create_thumbnail_image_data(self) -> BaseDicomizerImageData | None:
         # TODO support reading thumbnails from bioformats
