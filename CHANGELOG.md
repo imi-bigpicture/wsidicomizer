@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `max_decoded_frame_cache_size` setting, 512 MiB by default: sources that need a larger decoded frame cache than the wsidicom `decoded_frame_cache_size` setting may use up to this size.
+- `DicomizerSource.default_encoding`, the settings of the encoding used if none is given.
 
 ### Changed
 
@@ -17,10 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requires czifile 2026.11.12, which decodes JPEG XR with imagecodecs' JPEG XR codec instead of the Windows Imaging Component. The Windows Imaging Component decodes one block at a time however many threads read from it.
 - The czi source keeps decoded blocks in the decoded frame cache of the source, sized in bytes, instead of a cache of its own. The cache has the size of the wsidicom `decoded_frame_cache_size` setting, or is enlarged to hold the blocks of two neighbouring rows of tiles, up to `max_decoded_frame_cache_size`. The `czi_block_cache_size` setting is removed.
 - Decoded stored tiles of MIRAX slides, and of Trestle and Ventana slides whose overlapping tiles are composed, are kept in the decoded frame cache of the source instead of caches of their own, and a tile that several threads ask for at once is decoded by one of them. `MiraxReader` no longer caches decoded tiles, and its `tile_cache` argument is removed.
+- The cli no longer defaults `--format` to `jpeg`. Without `--format`, `--quality`, `--subsampling` and `--optimize`, no encoding is given and the source picks one matching the pixel format of the slide, as `convert()` does. Any of `--quality`, `--subsampling` or `--optimize` selects jpeg.
+- Requires wsidicom 0.38, for `Settings.adapted_to()`.
+- Bits and channels that the settings given as `encoding` or with the `--format` options of the cli do not give are taken from the images, so that for instance `--format jpeg2000` encodes a 16-bit grayscale slide as such. Sources accept settings as well as an `Encoder`.
+- Labels, overviews and thumbnails that are encoded anew get an encoder for their own pixel format, unless an `Encoder` is given as `encoding`.
+- A color slide deeper than 8 bits is encoded with its bits, by default as JPEG 2000. It was previously encoded as 8-bit JPEG holding only the low byte of each sample, unless an `encoding` was given.
+- The cli default for `--subsampling` is `422` instead of `420`, the subsampling of the default encoding of the sources.
+- An `Encoder`, or settings with bits or channels given, that do not match the slide in color or grayscale or in bits raise `ValueError` when the slide is opened, also if the tiles of the slide would be copied without using them.
 
 ### Fixed
 
 - `clear_cache()` and `resize_cache()` of a slide opened with `WsiDicomizer.open()` raised `AttributeError`, as `DicomizerSource` did not create the decoded frame cache of the wsidicom `Source`.
+- The cli failed to convert grayscale slides, as it always gave a color encoding.
+- `force_transcoding=True` without an `encoding` copied the tiles. They are now encoded with the default encoding of the source, adapted to each image.
 
 ## [0.32.0] - 2026-11-20
 

@@ -149,7 +149,6 @@ class WsiDicomizer(WsiDicom):
             uid_generator = CallableUidGenerator(uid_generator)
         filepath = as_upath(filepath, file_options)
         candidates = cls._select_sources(filepath, preferred_source, file_options)
-        encoder = cls._select_encoder(encoding)
 
         refusal: SourceNotSupportedError | None = None
         with use_settings(settings):
@@ -157,7 +156,7 @@ class WsiDicomizer(WsiDicom):
                 try:
                     source = candidate(
                         filepath,
-                        encoder,
+                        encoding,
                         tile_size,
                         metadata,
                         default_metadata,
@@ -276,15 +275,17 @@ class WsiDicomizer(WsiDicom):
             size also depends on minimum_chunk_size from image_data.
         encoding: Optional[Union[EncodingSettings, Encoder]] = None,
             Encoding setting or encoder to use for images that cannot be passed
-            through, or for all images if `force_transcoding=True`. If None,
-            each source picks a default matching its pixel format. With
+            through, or for all images if `force_transcoding=True`. Bits and
+            channels that settings do not give are taken from the images, while an
+            encoder is used as it is. If None, each source picks a default
+            matching its pixel format. With
             `JpegSettings(optimize=True)`, JPEG Baseline images that are passed
             through also get optimized Huffman tables, without changing their
             pixels. Images in other transfer syntaxes are still passed through.
         force_transcoding: bool = False,
             If True, re-encode images using `encoding` even when the source
-            transfer syntax is DICOM-compatible. Has no effect if `encoding` is
-            None.
+            transfer syntax is DICOM-compatible. If `encoding` is None, they are
+            encoded with the default the source picks for its pixel format.
         offset_table: Union["str", OffsetTableType] = OffsetTableType.BASIC,
             Offset table to use, 'bot' basic offset table, 'eot' extended
             offset table, 'empty' - empty offset table.
@@ -355,6 +356,8 @@ class WsiDicomizer(WsiDicom):
                 add_missing_levels = include_levels is None and (
                     wsi._prefer_regenerated_pyramid
                 )
+            if force_transcoding and encoding is None:
+                encoding = wsi._default_encoding
             created_files = wsi.save(
                 output_path,
                 uid_generator,
@@ -380,6 +383,13 @@ class WsiDicomizer(WsiDicom):
             )
 
         return created_files
+
+    @property
+    def _default_encoding(self) -> EncodingSettings | None:
+        """Return the default encoding of the source, or None if it has none."""
+        if isinstance(self._source, DicomizerSource):
+            return self._source.default_encoding
+        return None
 
     @property
     def _prefer_regenerated_pyramid(self) -> bool:
@@ -453,19 +463,3 @@ class WsiDicomizer(WsiDicom):
         if not selected_sources:
             raise SourceNotSupportedError(f"{filepath} is not supported")
         return selected_sources
-
-    @staticmethod
-    def _select_encoder(
-        encoding: Encoder | EncodingSettings | None = None,
-    ) -> Encoder | None:
-        """Return encoder from encoding, or None to let the source pick a default.
-
-        Returning None defers the choice to the source, which knows its own
-        pixel format and selects a matching default (e.g. greyscale vs RGB) via
-        ``DicomizerSource._default_encoder``.
-        """
-        if encoding is None:
-            return None
-        if isinstance(encoding, EncodingSettings):
-            return Encoder.create_for_settings(encoding)
-        return encoding

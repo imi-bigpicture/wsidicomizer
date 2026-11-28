@@ -26,6 +26,7 @@ from PIL.Image import Image
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Point, Size
 from wsidicom.metadata import UidGenerator, WsiMetadata
 
@@ -60,7 +61,7 @@ class OpenSlideLikeSource(DicomizerSource):
         level_dimensions: Sequence[tuple[int, int]],
         associated_images: Mapping[str, Image],
         base_metadata: WsiDicomizerMetadata,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -86,7 +87,7 @@ class OpenSlideLikeSource(DicomizerSource):
             Associated images in the file.
         base_metadata: OpenSlideLikeMetadata
             Base metadata for the file.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
@@ -176,7 +177,7 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             label_image,
             self._blank_color,
-            self._encoder,
+            self._encoders.for_pillow_image(label_image),
             image_coordinate_system=label_image_coordinate_system,
         )
 
@@ -194,7 +195,7 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             overview_image,
             self._blank_color,
-            self._encoder,
+            self._encoders.for_pillow_image(overview_image),
             image_coordinate_system=overview_image_coordinate_system,
         )
 
@@ -211,7 +212,7 @@ class OpenSlideLikeSource(DicomizerSource):
             self._base_level_size,
             Size.from_tuple(self._level_dimensions[0]),
             self.metadata.pyramid.image,
-            self._encoder,
+            self._encoders.for_pillow_image(label_image),
         )
 
     def _get_associated_image(
