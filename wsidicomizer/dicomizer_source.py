@@ -160,6 +160,12 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         return self._encoders.pyramid_encoder
 
     @property
+    def default_encoding(self) -> EncodingSettings:
+        """Settings of the encoding used if none is supplied, without bits and
+        channels, so that they can be adapted to each image."""
+        return self._encoders.default_settings
+
+    @property
     @abstractmethod
     def _pixel_format(self) -> PixelFormat:
         """The pixel format of the pyramid that the source produces."""

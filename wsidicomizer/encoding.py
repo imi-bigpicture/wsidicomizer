@@ -130,6 +130,12 @@ class EncoderSelector:
             return self.pyramid_encoder
         return self.for_pixel_format(pixel_format)
 
+    @property
+    def default_settings(self) -> EncodingSettings:
+        """Settings of the encoding used if none is supplied, without bits and
+        channels, so that they can be adapted to each image."""
+        return self._default_settings(self._pyramid.bits)
+
     @staticmethod
     def _create_encoder(
         encoding: Encoder | EncodingSettings, pixel_format: PixelFormat

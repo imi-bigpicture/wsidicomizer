@@ -331,6 +331,31 @@ class TestCliEncoding:
             pixels = wsi.read_region((0, 0), 0, (512, 512), as_array=True)
         assert np.array_equal(pixels, tifffile.imread(input_path))
 
+    @pytest.mark.integrationtest
+    @pytest.mark.parametrize(
+        ["file_format", "file"],
+        [("svs", "CMU-1-JP2K-33005/CMU-1-JP2K-33005.svs")],
+        scope="module",
+    )
+    def test_force_transcoding_without_encoding_transcodes(
+        self, wsi_file: Path, tmp_path: Path
+    ):
+        # Arrange - the tiles are jpeg 2000, which is copied if not forced
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            wsi_file,
+            output_path,
+            include_levels=[-1],
+            force_transcoding=True,
+        )
+
+        # Assert
+        with WsiDicom.open(output_path) as wsi:
+            image_data = wsi.levels[-1].default_instance.image_data
+            assert image_data.transfer_syntax == JPEGBaseline8Bit
+
     @pytest.mark.parametrize(
         "encoding",
         [

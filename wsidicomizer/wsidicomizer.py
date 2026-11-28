@@ -284,8 +284,8 @@ class WsiDicomizer(WsiDicom):
             pixels. Images in other transfer syntaxes are still passed through.
         force_transcoding: bool = False,
             If True, re-encode images using `encoding` even when the source
-            transfer syntax is DICOM-compatible. Has no effect if `encoding` is
-            None.
+            transfer syntax is DICOM-compatible. If `encoding` is None, they are
+            encoded with the default the source picks for its pixel format.
         offset_table: Union["str", OffsetTableType] = OffsetTableType.BASIC,
             Offset table to use, 'bot' basic offset table, 'eot' extended
             offset table, 'empty' - empty offset table.
@@ -356,6 +356,8 @@ class WsiDicomizer(WsiDicom):
                 add_missing_levels = include_levels is None and (
                     wsi._prefer_regenerated_pyramid
                 )
+            if force_transcoding and encoding is None:
+                encoding = wsi._default_encoding
             created_files = wsi.save(
                 output_path,
                 uid_generator,
@@ -381,6 +383,13 @@ class WsiDicomizer(WsiDicom):
             )
 
         return created_files
+
+    @property
+    def _default_encoding(self) -> EncodingSettings | None:
+        """Return the default encoding of the source, or None if it has none."""
+        if isinstance(self._source, DicomizerSource):
+            return self._source.default_encoding
+        return None
 
     @property
     def _prefer_regenerated_pyramid(self) -> bool:
