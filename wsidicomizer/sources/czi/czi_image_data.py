@@ -14,6 +14,7 @@
 
 """Image data for czi file."""
 
+import math
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -184,6 +185,27 @@ class CziImageData(BaseDicomizerImageData):
                 )
 
         return tile_directory
+
+    @property
+    def two_tile_rows_size(self) -> int:
+        """Bytes of the decoded blocks that two neighbouring rows of tiles use.
+
+        The largest of any two such rows, of one focal plane and optical path.
+        """
+        rows: dict[tuple[float, str, int], set[int]] = defaultdict(set)
+        for (tile, z, path), blocks in self.tile_directory.items():
+            rows[z, path, tile.y].update(block.index for block in blocks)
+        sizes = {
+            index: math.prod(self.block_directory[index].shape) * self._dtype.itemsize
+            for index in set().union(*rows.values())
+        }
+        return max(
+            sum(
+                sizes[index]
+                for index in blocks.union(rows.get((z, path, y + 1), set()))
+            )
+            for (z, path, y), blocks in rows.items()
+        )
 
     @property
     def samples_per_pixel(self) -> int:

@@ -25,6 +25,7 @@ from wsidicom.codec.settings import Channels
 from wsidicom.metadata import UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
+from wsidicomizer.config import get_settings
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
 from wsidicomizer.image_data import BaseDicomizerImageData
 from wsidicomizer.metadata import MetadataPostProcessor, MetadataPreProcessor
@@ -126,7 +127,7 @@ class CziSource(DicomizerSource):
     def _create_level_image_data(self, level_index: int) -> BaseDicomizerImageData:
         if level_index != 0:
             raise NotImplementedError("Only base level is supported.")
-        return CziImageData(
+        image_data = CziImageData(
             self._czi,
             self._tile_size,
             self._encoder,
@@ -134,6 +135,16 @@ class CziSource(DicomizerSource):
             self.metadata.pyramid.image,
             self._decoded_frame_cache,
         )
+        # Neighbouring rows of tiles share blocks. Reading row by row, a block is
+        # decoded again if it is evicted before the next row has used it.
+        size = self._decoded_frame_cache.size
+        needed = min(
+            image_data.two_tile_rows_size,
+            get_settings().max_decoded_frame_cache_size,
+        )
+        if 0 < size < needed:  # a size of 0 disables the cache
+            self._decoded_frame_cache.resize(needed)
+        return image_data
 
     def _create_label_image_data(self) -> BaseDicomizerImageData | None:
         return None
