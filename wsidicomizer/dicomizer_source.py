@@ -24,12 +24,11 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from pydicom import Dataset
 from upath import UPath
 from wsidicom import ImageData
-from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Encoder
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.conceptcode import ContributingEquipmentPurposeCode
 from wsidicom.config import get_settings as get_dicom_settings
 from wsidicom.graphical_annotations import AnnotationInstance
@@ -48,6 +47,7 @@ from wsidicom.source import Source
 
 from wsidicomizer.cache import SharedDecodedFrameCache
 from wsidicomizer.config import get_settings
+from wsidicomizer.encoding import EncoderSelector, PixelFormat
 from wsidicomizer.image_data import BaseDicomizerImageData
 from wsidicomizer.metadata import (
     MetadataPostProcessor,
@@ -87,7 +87,7 @@ class DicomizerSource(Source, metaclass=ABCMeta):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -103,9 +103,11 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         ----------
         filepath: UPath
             Path to the file, on any filesystem.
-        encoder: Encoder | None
-            Encoder to use. Pyramid is always re-encoded using the encoder.
-            If None, the source picks a default matching its pixel format.
+        encoder: Encoder | EncodingSettings | None
+            Encoder or encoding settings to use. Pyramid is always re-encoded
+            using them. Bits and channels that the settings do not give are
+            taken from the slide. An encoder is used as it is. If None, the
+            source picks a default matching its pixel format.
         tile_size: Optional[int]
             Tile size to use. If None, the default tile size is used.
         metadata: Optional[WsiMetadata] = None
@@ -148,45 +150,20 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         self._metadata_pre_processor = metadata_pre_processor
 
     @cached_property
+    def _encoders(self) -> EncoderSelector:
+        """Selects the encoder of the source."""
+        return EncoderSelector(self._provided_encoder, self._pixel_format)
+
+    @property
     def _encoder(self) -> Encoder:
-        """The encoder to use, resolving a format-matched default when none was
-        supplied."""
-        if self._provided_encoder is not None:
-            return self._provided_encoder
-        return self._default_encoder(*self._pixel_format)
+        """The encoder of the pyramid, see `EncoderSelector.pyramid_encoder`."""
+        return self._encoders.pyramid_encoder
 
     @property
     @abstractmethod
-    def _pixel_format(self) -> tuple[Channels, int]:
-        """The (channels, bits) the source produces, used to pick a default
-        encoder when none is supplied. Derive it from a sample count and dtype
-        with ``_pixel_format_from``."""
+    def _pixel_format(self) -> PixelFormat:
+        """The pixel format of the pyramid that the source produces."""
         raise NotImplementedError()
-
-    @staticmethod
-    def _pixel_format_from(
-        samples_per_pixel: int, dtype: np.typing.DTypeLike
-    ) -> tuple[Channels, int]:
-        """Map a sample count and numpy dtype to (channels, bits)."""
-        channels = Channels.GRAYSCALE if samples_per_pixel == 1 else Channels.RGB
-        return channels, np.dtype(dtype).itemsize * 8
-
-    @staticmethod
-    def _default_encoder(channels: Channels, bits: int = 8) -> Encoder:
-        """Create a default encoder for a pixel format.
-
-        Always compressed (uncompressed WSI is prohibitively large) using the
-        most broadly supported codec for the depth: 8-bit uses JPEG, deeper
-        greyscale uses JPEG 2000 (JPEG is 8-bit only). RGB keeps the historical
-        bare ``JpegSettings`` default (YBR).
-        """
-        if channels == Channels.GRAYSCALE:
-            if bits > 8:
-                settings = Jpeg2kSettings(bits=bits, channels=channels)
-            else:
-                settings = JpegSettings(channels=channels)
-            return Encoder.create_for_settings(settings)
-        return Encoder.create_for_settings(JpegSettings())
 
     @staticmethod
     def _require_local_filepath(filepath: UPath) -> Path:

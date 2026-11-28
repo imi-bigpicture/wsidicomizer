@@ -33,10 +33,11 @@ from tiffslide.tiffslide import (
 )
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Size
 from wsidicom.metadata import UidGenerator, WsiMetadata
 
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.image_data import BaseDicomizerImageData
 from wsidicomizer.metadata import MetadataPostProcessor, MetadataPreProcessor
 from wsidicomizer.sources.openslide_like import (
@@ -55,7 +56,7 @@ class TiffSlideSource(OpenSlideLikeSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -72,7 +73,7 @@ class TiffSlideSource(OpenSlideLikeSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
@@ -150,11 +151,11 @@ class TiffSlideSource(OpenSlideLikeSource):
         self._tiffslide.close()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         axes = self._tiffslide.properties.get("tiffslide.series-axes")
         samples_per_pixel = 1 if axes == "YX" else 3
         dtype = self._tiffslide.ts_tifffile.series[0].dtype
-        return self._pixel_format_from(samples_per_pixel, dtype)
+        return PixelFormat.from_dtype(samples_per_pixel, dtype)
 
     @staticmethod
     def is_supported(

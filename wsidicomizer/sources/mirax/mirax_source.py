@@ -21,11 +21,12 @@ import numpy as np
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.metadata import UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.errors import SourceNotSupportedError
 from wsidicomizer.image_data import (
     BaseDicomizerImageData,
@@ -52,7 +53,7 @@ class MiraxSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -69,7 +70,7 @@ class MiraxSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the .mrxs file. Must be on the local filesystem.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. The pyramid is always re-encoded using the encoder. If
             None, the source picks a default matching its pixel format.
         tile_size: int | None
@@ -167,12 +168,12 @@ class MiraxSource(DicomizerSource):
         self._mrxs.close()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         # fluorescence is served as grayscale channels, brightfield as RGB;
         # 16-bit fluorescence needs a 16-bit (uint16) encoder
         samples = 1 if self._mrxs.channels else 3
         dtype = np.uint16 if self._mrxs.slidedat.bit_depth == 16 else np.uint8
-        return self._pixel_format_from(samples, np.dtype(dtype))
+        return PixelFormat.from_dtype(samples, np.dtype(dtype))
 
     def _create_level_image_data(self, level_index: int) -> BaseDicomizerImageData:
         """Return image data for the base level, the only level read.

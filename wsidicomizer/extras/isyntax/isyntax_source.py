@@ -20,12 +20,13 @@ from typing import Any
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
 from isyntax import ISyntax
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.extras.isyntax.isyntax_image_data import (
     ISyntaxAssociatedImageImageData,
     ISyntaxLevelImageData,
@@ -43,7 +44,7 @@ class ISyntaxSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -61,7 +62,7 @@ class ISyntaxSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
@@ -174,6 +175,6 @@ class ISyntaxSource(DicomizerSource):
         return self._slide.close()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         # iSyntax is 8-bit RGB.
-        return Channels.RGB, 8
+        return PixelFormat(3, 8)

@@ -23,13 +23,14 @@ from opentile.tiff_format import TiffFormat
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Size, SizeMm
 from wsidicom.metadata import UidGenerator
 from wsidicom.metadata.wsi import WsiMetadata
 
 from wsidicomizer.config import get_settings
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.errors import SourceNotSupportedError
 from wsidicomizer.image_data import BaseDicomizerImageData
 from wsidicomizer.metadata import MetadataPostProcessor, MetadataPreProcessor
@@ -46,7 +47,7 @@ class OpenTileSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -63,7 +64,7 @@ class OpenTileSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the file, on any filesystem.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: int | None = None
@@ -138,9 +139,9 @@ class OpenTileSource(DicomizerSource):
         self._tiler.close()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         base = self._tiler.levels[0]
-        return self._pixel_format_from(base.samples_per_pixel, base.np_dtype)
+        return PixelFormat.from_dtype(base.samples_per_pixel, base.np_dtype)
 
     @property
     def base_metadata(self) -> OpenTileMetadata:

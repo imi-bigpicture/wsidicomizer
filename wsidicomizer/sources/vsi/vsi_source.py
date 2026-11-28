@@ -25,7 +25,7 @@ from pydicom import Dataset
 from tifffile import TiffFile
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.metadata import (
     ImageCoordinateSystem,
     UidGenerator,
@@ -34,6 +34,7 @@ from wsidicom.metadata import (
 from wsidicom.paths import as_local_path
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.image_data import BaseDicomizerImageData
 from wsidicomizer.metadata import MetadataPostProcessor, MetadataPreProcessor
 from wsidicomizer.sources.vsi.ets import EtsFile
@@ -61,7 +62,7 @@ class VsiSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -77,7 +78,7 @@ class VsiSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the `.vsi` file.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Only used for blank frames, as the pyramid is passed
             through. If None, the source picks a default matching its pixel
             format.
@@ -177,9 +178,9 @@ class VsiSource(DicomizerSource):
         ]
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         tile_format = TileFormat.from_ets(self._ets, 0)
-        return self._pixel_format_from(
+        return PixelFormat.from_dtype(
             tile_format.samples_per_pixel, np.dtype(f"u{tile_format.bits // 8}")
         )
 
