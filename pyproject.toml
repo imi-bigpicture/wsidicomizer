@@ -64,8 +64,7 @@ Repository = "https://github.com/imi-bigpicture/wsidicomizer"
 [tool.uv]
 exclude-newer = "14 days"
 # Our own packages are released in step with this one, so skip the cooldown for them.
-# Temporary: imagecodecs 2026.11.11 is inside the 14-day window. Remove imagecodecs after 2026-11-26.
-exclude-newer-package = { opentile = false, opentile-jpeg = false, wsidicom = false, wsidicom-kernels = false, imagecodecs = false }
+exclude-newer-package = { opentile = false, opentile-jpeg = false, wsidicom = false, wsidicom-kernels = false }
 
 [tool.ruff]
 target-version = "py312"
