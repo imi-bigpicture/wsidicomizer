@@ -136,7 +136,7 @@ class TileFormat:
                 else Subsampling.R444
             )
             settings: Settings = JpegSettings(
-                bits=self.bits, channels=channels, subsampling=subsampling
+                bits=8, channels=channels, subsampling=subsampling
             )
         else:
             lossless = self.transfer_syntax == JPEG2000Lossless

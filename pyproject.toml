@@ -89,6 +89,7 @@ ignore = ["S101"]
 ome = "ome"  # OME-TIFF format / ome-types package
 oly = "oly"  # OlyVIA, the Olympus viewer
 siz = "siz"  # SIZ, the JPEG 2000 image and tile size marker
+writeable = "writeable"  # numpy's flag name, ndarray.flags.writeable
 
 [build-system]
 requires = ["hatchling"]
