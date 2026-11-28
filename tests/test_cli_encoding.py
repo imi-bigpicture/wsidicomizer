@@ -89,6 +89,33 @@ class TestCliEncoding:
             )
 
     @pytest.mark.parametrize(
+        ["shape", "dtype", "expected"],
+        [
+            ((512, 512), np.uint8, (JPEGBaseline8Bit, "MONOCHROME2", 8)),
+            ((512, 512), np.uint16, (JPEG2000, "MONOCHROME2", 16)),
+            ((512, 512, 3), np.uint8, (JPEGBaseline8Bit, "YBR_FULL_422", 8)),
+            ((512, 512, 3), np.uint16, (JPEG2000, "YBR_ICT", 16)),
+        ],
+    )
+    def test_default_encoding_matches_slide(
+        self,
+        tmp_path: Path,
+        shape: tuple[int, ...],
+        dtype: type,
+        expected: tuple[UID, str, int],
+    ):
+        # Arrange
+        input_path = self.write_slide(tmp_path.joinpath("slide.tiff"), shape, dtype)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        result = self.convert(input_path, output_path)
+
+        # Assert
+        assert result.exit_code == 0, result.exception
+        assert self.base_level_format(output_path) == expected
+
+    @pytest.mark.parametrize(
         ["shape", "dtype", "encoding_format", "expected"],
         [
             ((512, 512), np.uint8, "jpeg", (JPEGBaseline8Bit, "MONOCHROME2", 8)),
@@ -330,6 +357,30 @@ class TestCliEncoding:
         with WsiDicom.open(output_path) as wsi:
             pixels = wsi.read_region((0, 0), 0, (512, 512), as_array=True)
         assert np.array_equal(pixels, tifffile.imread(input_path))
+
+    @pytest.mark.parametrize(
+        "options",
+        [["--format", "jpeg"], ["--quality", "90"], ["--optimize"]],
+    )
+    def test_jpeg_options_on_color_slide_encode_jpeg(
+        self, tmp_path: Path, options: list[str]
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint8
+        )
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        result = self.convert(input_path, output_path, *options)
+
+        # Assert
+        assert result.exit_code == 0, result.exception
+        assert self.base_level_format(output_path) == (
+            JPEGBaseline8Bit,
+            "YBR_FULL_422",
+            8,
+        )
 
     @pytest.mark.integrationtest
     @pytest.mark.parametrize(
