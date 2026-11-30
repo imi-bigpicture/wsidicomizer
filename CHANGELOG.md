@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `WsiDicomizer.save()` takes the defaults of `add_missing_levels` and `regenerate_pyramid` from the source, as `convert()` does, so that saving a slide read only at its base level, such as MIRAX, builds its pyramid.
 - The Olympus VSI reader takes the acquisition datetime from metadata tag 14, read as Unix seconds in UTC and written as a timezone-aware datetime. On the slides compared it matches the `Creation Time` shown by OlyVIA. It was previously taken from the TIFF `DateTime` tag, which has no timezone. The TIFF tag is used if tag 14 is absent.
 - Requires czifile 2026.11.12, which decodes JPEG XR with imagecodecs' JPEG XR codec instead of the Windows Imaging Component. The Windows Imaging Component decodes one block at a time however many threads read from it.
 - The czi source keeps decoded blocks in the decoded frame cache of the source, sized in bytes, instead of a cache of its own. The cache has the size of the wsidicom `decoded_frame_cache_size` setting, or is enlarged to hold the blocks of two neighbouring rows of tiles, up to `max_decoded_frame_cache_size`. The `czi_block_cache_size` setting is removed.

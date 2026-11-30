@@ -368,14 +368,6 @@ class WsiDicomizer(WsiDicom):
                 **source_args,
             ) as wsi,
         ):
-            if regenerate_pyramid is None:
-                regenerate_pyramid = include_levels is None and (
-                    wsi._prefer_regenerated_pyramid
-                )
-            if add_missing_levels is None:
-                add_missing_levels = include_levels is None and (
-                    wsi._prefer_regenerated_pyramid
-                )
             if force_transcoding:
                 encoding = wsi._forced_encoding(encoding)
             created_files = wsi.save(
@@ -403,6 +395,89 @@ class WsiDicomizer(WsiDicom):
             )
 
         return created_files
+
+    def save(
+        self,
+        output_path: str | Path | UPath,
+        uid_generator: Callable[[], UID] | UidGenerator | None = None,
+        workers: int | None = None,
+        chunk_size: int | None = None,
+        offset_table: Union["str", OffsetTableType] | None = None,
+        include_pyramids: Sequence[int] | None = None,
+        include_levels: Sequence[int] | None = None,
+        include_labels: bool = True,
+        include_overviews: bool = True,
+        include_thumbnails: bool = True,
+        add_missing_levels: bool | None = None,
+        regenerate_pyramid: bool | None = None,
+        label: Image | str | Path | UPath | None = None,
+        transcoding: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ) = None,
+        transcoding_mode: TranscodingMode = TranscodingMode.MATCH,
+        file_options: dict[str, Any] | None = None,
+        metadata: WsiMetadata | None = None,
+        replace_metadata: bool = True,
+        instance_split: InstanceSplit = InstanceSplit.NONE,
+        concatenation: ConcatenationByFrames | ConcatenationByBytes | None = None,
+    ) -> dict[UPath, WsiFile]:
+        """Save as DICOM files in path, with the pyramid the source prefers.
+
+        As `WsiDicom.save()`, which describes the other parameters, except for
+        the defaults of the following.
+
+        Parameters
+        ----------
+        add_missing_levels: bool | None = None
+            If to add missing dyadic levels up to the single tile level. If None,
+            follows the source's `prefer_regenerated_pyramid` when `include_levels`
+            is not given, so a source that stores only its base level (MIRAX) gets
+            a pyramid built from it; with `include_levels`, no levels are added.
+        regenerate_pyramid: bool | None = None
+            If True, only the base level is read from the source and every
+            other written level is re-derived by downsampling from the base.
+            When set, the base level must be among the selected `include_levels`.
+            If None, follows the source's `prefer_regenerated_pyramid` when
+            `include_levels` is not given, and otherwise keeps the stored levels.
+
+        Returns
+        ----------
+        dict[UPath, WsiFile]
+            The created files, by path, in the order they were written.
+        """
+        prefer_regenerated_pyramid = (
+            include_levels is None and self._prefer_regenerated_pyramid
+        )
+        if add_missing_levels is None:
+            add_missing_levels = prefer_regenerated_pyramid
+        if regenerate_pyramid is None:
+            regenerate_pyramid = prefer_regenerated_pyramid
+        return super().save(
+            output_path,
+            uid_generator=uid_generator,
+            workers=workers,
+            chunk_size=chunk_size,
+            offset_table=offset_table,
+            include_pyramids=include_pyramids,
+            include_levels=include_levels,
+            include_labels=include_labels,
+            include_overviews=include_overviews,
+            include_thumbnails=include_thumbnails,
+            add_missing_levels=add_missing_levels,
+            regenerate_pyramid=regenerate_pyramid,
+            label=label,
+            transcoding=transcoding,
+            transcoding_mode=transcoding_mode,
+            file_options=file_options,
+            metadata=metadata,
+            replace_metadata=replace_metadata,
+            instance_split=instance_split,
+            concatenation=concatenation,
+        )
 
     def _forced_encoding(
         self,
