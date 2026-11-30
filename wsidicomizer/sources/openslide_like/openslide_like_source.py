@@ -25,10 +25,11 @@ from typing import Any
 from PIL.Image import Image
 from pydicom import Dataset
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Point, Size
-from wsidicom.metadata import UidGenerator, WsiMetadata
+from wsidicom.instance import ImageCriteria
+from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
 from wsidicomizer.image_data import (
@@ -61,7 +62,13 @@ class OpenSlideLikeSource(DicomizerSource):
         level_dimensions: Sequence[tuple[int, int]],
         associated_images: Mapping[str, Image],
         base_metadata: WsiDicomizerMetadata,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -87,9 +94,9 @@ class OpenSlideLikeSource(DicomizerSource):
             Associated images in the file.
         base_metadata: OpenSlideLikeMetadata
             Base metadata for the file.
-        encoder: Encoder | EncodingSettings | None
-            Encoder to use. Pyramid is always re-encoded using the encoder.
-            If None, the source picks a default matching its pixel format.
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
+            How to encode the images. Pyramid is always re-encoded using it. If
+            None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
             Tile size to use. If None, the default tile size is used.
         metadata: Optional[WsiMetadata] = None
@@ -177,7 +184,7 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             label_image,
             self._blank_color,
-            self._encoders.for_pillow_image(label_image),
+            self._encoders.for_pillow_image(ImageType.LABEL, label_image),
             image_coordinate_system=label_image_coordinate_system,
         )
 
@@ -195,24 +202,24 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             overview_image,
             self._blank_color,
-            self._encoders.for_pillow_image(overview_image),
+            self._encoders.for_pillow_image(ImageType.OVERVIEW, overview_image),
             image_coordinate_system=overview_image_coordinate_system,
         )
 
     def _create_thumbnail_image_data(self) -> BaseDicomizerImageData | None:
-        label_image = self._get_associated_image(
+        thumbnail_image = self._get_associated_image(
             OpenSlideLikeAssociatedImageType.THUMBNAIL
         )
-        if label_image is None:
+        if thumbnail_image is None:
             return None
         return PixelThumbnailImageData(
-            label_image,
+            thumbnail_image,
             self._blank_color,
             self._base_level_offset,
             self._base_level_size,
             Size.from_tuple(self._level_dimensions[0]),
             self.metadata.pyramid.image,
-            self._encoders.for_pillow_image(label_image),
+            self._encoders.for_pillow_image(ImageType.THUMBNAIL, thumbnail_image),
         )
 
     def _get_associated_image(

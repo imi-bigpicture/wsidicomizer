@@ -16,7 +16,7 @@
 files."""
 
 from abc import ABCMeta, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cached_property
@@ -27,12 +27,12 @@ from typing import Any
 from pydicom import Dataset
 from upath import UPath
 from wsidicom import ImageData
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.conceptcode import ContributingEquipmentPurposeCode
 from wsidicom.config import get_settings as get_dicom_settings
 from wsidicom.graphical_annotations import AnnotationInstance
-from wsidicom.instance import WsiDataset, WsiInstance
+from wsidicom.instance import ImageCriteria, WsiDataset, WsiInstance
 from wsidicom.metadata import (
     CallableUidGenerator,
     ContributingEquipment,
@@ -87,7 +87,13 @@ class DicomizerSource(Source, metaclass=ABCMeta):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -103,11 +109,14 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         ----------
         filepath: UPath
             Path to the file, on any filesystem.
-        encoder: Encoder | EncodingSettings | None
-            Encoder or encoding settings to use. Pyramid is always re-encoded
-            using them. Bits and channels that the settings do not give are
-            taken from the images. An encoder is used as it is. If None, the
-            source picks a default matching its pixel format.
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
+            How to encode the images that are encoded anew: an encoder, encoder
+            settings or a `Transcoding` for every image, or a mapping from
+            `ImageCriteria` to any of those for the images they match. Bits and
+            channels that settings do not give are taken from the images. An
+            encoder is used as it is. If None, and for images that no criteria of
+            a mapping match, the source picks a default matching the pixel
+            format.
         tile_size: Optional[int]
             Tile size to use. If None, the default tile size is used.
         metadata: Optional[WsiMetadata] = None
@@ -160,10 +169,14 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         return self._encoders.pyramid_encoder
 
     @property
-    def default_encoding(self) -> EncodingSettings:
-        """Settings of the encoding used if none is supplied, without bits and
-        channels, so that they can be adapted to each image."""
-        return self._encoders.default_settings
+    def forced_encoding(
+        self,
+    ) -> (
+        Encoder | EncodingSettings | Mapping[ImageCriteria, Encoder | EncodingSettings]
+    ):
+        """The encoding to save with to transcode every image, see
+        `EncoderSelector.forced_encoding`."""
+        return self._encoders.forced_encoding
 
     @property
     @abstractmethod

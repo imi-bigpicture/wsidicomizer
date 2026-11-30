@@ -14,13 +14,15 @@
 
 """Source for reading libisyntax compatible file."""
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from pydicom import Dataset
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
@@ -44,7 +46,13 @@ class ISyntaxSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -62,9 +70,9 @@ class ISyntaxSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | EncodingSettings | None
-            Encoder to use. Pyramid is always re-encoded using the encoder.
-            If None, the source picks a default matching its pixel format.
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
+            How to encode the images. Pyramid is always re-encoded using it. If
+            None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
             Tile size to use. If None, the default tile size is used.
         metadata: Optional[WsiMetadata] = None

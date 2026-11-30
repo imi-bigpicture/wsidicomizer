@@ -14,13 +14,16 @@
 
 """Selection of the encoders of the images of a source."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
 from PIL.Image import Image
-from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings
+from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
+from wsidicom.instance import ImageCriteria
+from wsidicom.metadata import ImageType
 
 
 @dataclass(frozen=True)
@@ -70,14 +73,26 @@ class EncoderSelector:
     or settings, or from the defaults."""
 
     def __init__(
-        self, encoding: Encoder | EncodingSettings | None, pyramid: PixelFormat
+        self,
+        encoding: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
+        pyramid: PixelFormat,
     ) -> None:
         """Create an encoder selector.
 
         Parameters
         ----------
-        encoding: Encoder | EncodingSettings | None
-            Supplied encoder or encoding settings, or None to use the defaults.
+        encoding: Encoder | EncodingSettings | Transcoding | Mapping | None
+            How to encode the images: an encoder, encoder settings or a
+            `Transcoding` for every image, a mapping from `ImageCriteria` to
+            any of those for the images they match, or None to use the
+            defaults. A `Transcoding` also states which of its images are
+            transcoded when saving.
         pyramid: PixelFormat
             Pixel format of the pyramid.
         """
@@ -88,53 +103,144 @@ class EncoderSelector:
     def pyramid_encoder(self) -> Encoder:
         """The encoder of the pyramid.
 
-        Raises `ValueError` if nothing is supplied and there is no default for the
-        pixel format, or if the supplied encoder, or the settings adapted to the
-        pixel format, do not match it.
+        Raises `ValueError` if the encoding supplied for the pyramid, adapted to
+        its pixel format, does not match it, or if nothing is supplied and there
+        is no default for the pixel format.
         """
-        if self._encoding is None:
+        supplied = self._supplied_for(ImageType.VOLUME, self._pyramid)
+        if supplied is None:
             return self._default_encoder(self._pyramid)
-        encoder = self._create_encoder(self._encoding, self._pyramid)
-        if not self._pyramid.matches(encoder):
-            encoding = PixelFormat(encoder.samples_per_pixel, encoder.bits)
-            raise ValueError(
-                f"The given encoding does not match the slide: it is for {encoding} "
-                f"images, and the slide is {self._pyramid}. Leave bits and channels "
-                "out of the settings to take them from the slide, and use a format "
-                "that can encode them."
-            )
-        return encoder
+        return self._matching_encoder(supplied, self._pyramid, "slide")
 
-    def for_pixel_format(self, pixel_format: PixelFormat) -> Encoder:
+    def for_pixel_format(
+        self, image_type: ImageType, pixel_format: PixelFormat
+    ) -> Encoder:
         """Return the encoder for an image, such as a label, that can have another
         pixel format than the pyramid.
 
-        An image with the pixel format of the pyramid, and any image when an
-        encoder was supplied, uses the encoder of the pyramid. Else the supplied
-        settings are adapted to the image, and the default for the image is used
-        if there are none or they do not match it.
+        With a mapping, the encoding of the criteria that match the image best is
+        used, and the default for the image if none match.
+
+        Else an image with the pixel format of the pyramid, and any image when an
+        encoder was supplied, uses the encoder of the pyramid. Other images use
+        the supplied settings adapted to them, and the default for the image if
+        there are none or they do not match it.
+
+        Parameters
+        ----------
+        image_type: ImageType
+            Type of the image.
+        pixel_format: PixelFormat
+            Pixel format of the image.
+
+        Returns
+        -------
+        Encoder
+            Encoder for the image.
+
+        Raises
+        ------
+        ValueError
+            If the encoding of matching criteria does not match the image, or if
+            there is no default for its pixel format.
         """
-        if pixel_format == self._pyramid or isinstance(self._encoding, Encoder):
+        supplied = self._supplied_for(image_type, pixel_format)
+        if isinstance(self._encoding, Mapping):
+            if supplied is None:
+                return self._default_encoder(pixel_format)
+            return self._matching_encoder(
+                supplied, pixel_format, image_type.value.lower()
+            )
+        if pixel_format == self._pyramid or isinstance(supplied, Encoder):
             return self.pyramid_encoder
-        if self._encoding is not None:
-            encoder = self._create_encoder(self._encoding, pixel_format)
+        if supplied is not None:
+            encoder = self._create_encoder(supplied, pixel_format)
             if pixel_format.matches(encoder):
                 return encoder
         return self._default_encoder(pixel_format)
 
-    def for_pillow_image(self, image: Image) -> Encoder:
-        """Return the encoder for an image, see `for_pixel_format()`. Images that
-        are not grayscale or RGB(A) use the encoder of the pyramid."""
+    def for_pillow_image(self, image_type: ImageType, image: Image) -> Encoder:
+        """Return the encoder for a Pillow image, see `for_pixel_format()`. Images
+        that are not grayscale or RGB(A) use the encoder of the pyramid."""
         pixel_format = PixelFormat.from_pillow_image(image)
         if pixel_format is None:
             return self.pyramid_encoder
-        return self.for_pixel_format(pixel_format)
+        return self.for_pixel_format(image_type, pixel_format)
 
     @property
-    def default_settings(self) -> EncodingSettings:
-        """Settings of the encoding used if none is supplied, without bits and
-        channels, so that they can be adapted to each image."""
-        return self._default_settings(self._pyramid.bits)
+    def forced_encoding(
+        self,
+    ) -> (
+        Encoder | EncodingSettings | Mapping[ImageCriteria, Encoder | EncodingSettings]
+    ):
+        """The encoding to save with to transcode every image.
+
+        The modes that a `Transcoding` states are left out, so that the mode of
+        the save applies. Without a supplied encoding it is the default, and with
+        a mapping, images that no criteria match get the default for their bits.
+        """
+        if self._encoding is None:
+            return self._default_settings(self._pyramid.bits)
+        if not isinstance(self._encoding, Mapping):
+            return self._without_mode(self._encoding)
+        forced = {
+            criteria: self._without_mode(encoding)
+            for criteria, encoding in self._encoding.items()
+        }
+        if ImageCriteria() not in forced:
+            # Only criteria more precise than these are preferred over them.
+            for bits in (8, 16):
+                forced.setdefault(
+                    ImageCriteria(bits=bits), self._default_settings(bits)
+                )
+        return forced
+
+    def _supplied_for(
+        self, image_type: ImageType, pixel_format: PixelFormat
+    ) -> Encoder | EncodingSettings | None:
+        """Return the encoder or settings supplied for an image, or None."""
+        if isinstance(self._encoding, Mapping):
+            encoding = ImageCriteria.select(
+                self._encoding,
+                image_type,
+                pixel_format.samples_per_pixel,
+                pixel_format.bits,
+            )
+        else:
+            encoding = self._encoding
+        if encoding is None:
+            return None
+        return self._without_mode(encoding)
+
+    def _matching_encoder(
+        self,
+        encoding: Encoder | EncodingSettings,
+        pixel_format: PixelFormat,
+        image: str,
+    ) -> Encoder:
+        """Return the encoder for an encoding that must match a pixel format.
+
+        Raises `ValueError` naming the image if it does not.
+        """
+        encoder = self._create_encoder(encoding, pixel_format)
+        if not pixel_format.matches(encoder):
+            given = PixelFormat(encoder.samples_per_pixel, encoder.bits)
+            raise ValueError(
+                f"The given encoding does not match the {image}: it is for {given} "
+                f"images, and the {image} is {pixel_format}. Leave bits and channels "
+                f"out of the settings to take them from the {image}, and use a "
+                "format that can encode them."
+            )
+        return encoder
+
+    @staticmethod
+    def _without_mode(
+        encoding: Encoder | EncodingSettings | Transcoding,
+    ) -> Encoder | EncodingSettings:
+        """Return the settings of a `Transcoding`, or else the encoding itself."""
+        if isinstance(encoding, Transcoding):
+            return encoding.settings
+        return encoding
 
     @staticmethod
     def _create_encoder(

@@ -16,6 +16,7 @@
 
 import logging
 import math
+from collections.abc import Mapping
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,9 @@ import numpy as np
 from pydicom import Dataset
 from tifffile import TiffFile
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import (
     ImageCoordinateSystem,
     UidGenerator,
@@ -62,7 +64,13 @@ class VsiSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -78,10 +86,10 @@ class VsiSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the `.vsi` file.
-        encoder: Encoder | EncodingSettings | None
-            Encoder to use. Only used for blank frames, as the pyramid is passed
-            through. If None, the source picks a default matching its pixel
-            format.
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
+            How to encode the images. The tiles are passed through, so it is not
+            used for them, but what it gives for the pyramid must match the slide.
+            If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
             Ignored, as the tile size of the file is used.
         metadata: Optional[WsiMetadata] = None

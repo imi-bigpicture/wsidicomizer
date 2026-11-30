@@ -84,6 +84,48 @@ Using the no-confidential-flag properties according to [DICOM Basic Confidential
 - Acquisition DateTime
 - Device Serial Number
 
+### Encoding
+
+Image data is copied from the source file when possible. Otherwise it is encoded, by default as jpeg if 8-bit and as jpeg2000 if deeper. `--format` and `--quality` choose another encoding (see `--help`), and `--force-transcoding` encodes all images. For example, to encode all images as lossless HTJ2K:
+
+```console
+wsidicomizer -i 'path_to_wsi_file' -o 'path_to_output_folder' --format htjpeg2000 --quality 0 --force-transcoding
+```
+
+To encode images differently, give `--format` an entry or a list of entries in JSON, as a file or as text. This `encoding.json` uses jpeg for 8-bit color images, lossless jpeg2000 for the label, and jpeg2000 for the rest:
+
+```json
+[
+  {"format": "jpeg2000"},
+  {"color": true, "bits": 8, "format": "jpeg", "quality": 90},
+  {"image": "label", "format": "jpeg2000", "quality": 0}
+]
+```
+
+```console
+wsidicomizer -i 'path_to_wsi_file' -o 'path_to_output_folder' --format encoding.json
+```
+
+These keys select the images of an entry. An entry without them is for all images:
+
+| Key | Value |
+|---|---|
+| `image` | `volume`, `label`, `overview` or `thumbnail` |
+| `color` | `true` for color images, `false` for grayscale |
+| `bits` | `8` or `16` |
+
+These keys set its encoding:
+
+| Key | Value |
+|---|---|
+| `format` (required) | `jpeg`, `jpeg2000`, `htjpeg2000` or `jpegxl` |
+| `quality` | A number, as for `--quality` |
+| `subsampling` | For jpeg: `"444"`, `"422"` (default), `"420"`, `"411"` or `"440"` |
+| `optimize` | For jpeg: `true` to optimize the Huffman tables |
+| `transcode` | `when_required` (default) transcodes only images that can't be copied, `match` also images in another transfer syntax than `format`, and `always` all images. `--force-transcoding` overrides it |
+
+If several entries match an image, `image` counts more than `color`, which counts more than `bits`. Unmatched images get the default. The entry for an image must be able to encode it: jpeg can't encode 16 bits.
+
 ## Basic usage
 
 ***Create metadata (Optional)***
@@ -192,6 +234,43 @@ labels = [
     for path, created_file in created_files.items()
     if created_file.image_type == ImageType.LABEL
 ]
+```
+
+***Choose how to encode the images.***
+
+`encoding` takes encoder settings or an encoder, or a mapping from `ImageCriteria` to these to encode images differently by type, samples per pixel and bits:
+
+```python
+from wsidicom.codec import Jpeg2kSettings, JpegSettings
+from wsidicom.instance import ImageCriteria
+from wsidicom.metadata import ImageType
+from wsidicomizer import WsiDicomizer
+
+created_files = WsiDicomizer.convert(
+    filepath=path_to_wsi_file,
+    output_path=path_to_output_folder,
+    encoding={
+        ImageCriteria(): Jpeg2kSettings(),
+        ImageCriteria(samples_per_pixel=3, bits=8): JpegSettings(quality=90),
+        ImageCriteria(image_type=ImageType.LABEL): Jpeg2kSettings(levels=[0]),
+    },
+)
+```
+
+As under [Encoding](#encoding), images are copied when possible, the most specific criteria are used, and unmatched images get the default. Settings take the bits and channels they don't give from the image. `JpegSettings` can't encode 16 bits.
+
+To transcode images that could be copied, wrap settings in a `Transcoding`, on its own or in the mapping. `TranscodingMode.MATCH` transcodes images in another transfer syntax than the settings, and `ALWAYS` all images. `force_transcoding=True` transcodes all images, whatever the mode.
+
+```python
+from wsidicom.codec import JpegSettings, Transcoding
+from wsidicom.options import TranscodingMode
+from wsidicomizer import WsiDicomizer
+
+created_files = WsiDicomizer.convert(
+    filepath=path_to_wsi_file,
+    output_path=path_to_output_folder,
+    encoding=Transcoding(JpegSettings(), TranscodingMode.MATCH),
+)
 ```
 
 ***Import a wsi file as a WsiDicom object.***
