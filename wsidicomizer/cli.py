@@ -471,9 +471,7 @@ def _create_encoding_settings(
             optimize=optimize,
         )
     # A jpeg2000 level is a signal-to-noise ratio in dB, so a fractional value is
-    # meaningful and is passed through rather than truncated. wsidicom <=0.35.0
-    # types `levels` as `Sequence[int]`, narrower than the floats the encoders
-    # take; drop the ignores once the requirement is raised past that.
+    # meaningful and is passed through rather than truncated.
     if encoding_format == CliEncodingsOptions.JPEG2000:
         return Jpeg2kSettings(levels=[quality if quality is not None else 80])
     if encoding_format == CliEncodingsOptions.HTJPEG2000:
