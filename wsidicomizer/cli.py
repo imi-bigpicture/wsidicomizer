@@ -13,6 +13,7 @@
 #    limitations under the License.
 
 import json
+import math
 import os
 from enum import Enum
 from importlib.metadata import PackageNotFoundError, version
@@ -22,6 +23,7 @@ from typing import Any
 import click
 from upath import UPath
 from wsidicom import ConcatenationByBytes, ConcatenationByFrames, InstanceSplit
+from wsidicom.codec import Transcoding
 from wsidicom.codec.settings import (
     HTJpeg2000Settings,
     Jpeg2kSettings,
@@ -31,8 +33,11 @@ from wsidicom.codec.settings import (
     Subsampling,
 )
 from wsidicom.file import OffsetTableType
+from wsidicom.instance import ImageCriteria
+from wsidicom.metadata import ImageType
 from wsidicom.metadata.schema.json.wsi import WsiMetadataJsonSchema
 from wsidicom.metadata.wsi import WsiMetadata
+from wsidicom.options import TranscodingMode
 
 from wsidicomizer.wsidicomizer import SourceIdentifier, WsiDicomizer
 
@@ -208,14 +213,23 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
 @click.option(
     "--format",
     "encoding_format",
-    type=click.Choice(CliEncodingsOptions, case_sensitive=False),
+    type=str,
     default=None,
+    metavar="FORMAT|JSON|FILE",
     help=(
-        "Encoding format to use if lossless conversion not possible or if "
-        "forcing transcoding. Encodes the color or grayscale and the bits of the "
-        "slide; jpeg can not encode 16 bits. Default: jpeg for 8-bit slides, "
-        "jpeg2000 for deeper ones. Giving --quality, --subsampling or --optimize "
-        "without --format selects jpeg."
+        "Encoding to use if lossless conversion not possible or if forcing "
+        "transcoding. Either a format (jpeg, jpeg2000, htjpeg2000 or jpegxl), "
+        "which encodes the color or grayscale and the bits of the slide, where "
+        "jpeg can not encode 16 bits. Or JSON, as text or as the path to a file, "
+        "to encode images differently: an object, or a list of objects, each with "
+        "'format' and optionally 'quality', 'image' (volume, label, overview or "
+        "thumbnail), 'color' (true or false), 'bits' (8 or 16) and 'transcode' "
+        "(match, always or when_required). 'image', 'color' and 'bits' say which "
+        "images an object is for, the one matching an image best is used, and "
+        "images that none match get the default. --force-transcoding transcodes "
+        "every image, whatever 'transcode' says. "
+        "Default: jpeg for 8-bit images, jpeg2000 for deeper ones. Giving "
+        "--quality, --subsampling or --optimize without --format selects jpeg."
     ),
 )
 @click.option(
@@ -310,7 +324,7 @@ def main(
     no_confidential: bool,
     workers: int,
     chunk_size: int,
-    encoding_format: CliEncodingsOptions | None,
+    encoding_format: str | None,
     quality: float | None,
     subsampling: str | None,
     optimize: bool,
@@ -365,20 +379,28 @@ def main(
     except ValueError as error:
         raise click.UsageError(str(error)) from error
 
-    if encoding_format is None and (
-        quality is not None or subsampling is not None or optimize
-    ):
-        encoding_format = CliEncodingsOptions.JPEG
-
-    if optimize and encoding_format != CliEncodingsOptions.JPEG:
-        raise click.UsageError("--optimize is only for --format jpeg.")
-
-    # Create encoding settings, or leave the source to pick one matching the slide
-    encoding_settings = (
-        None
-        if encoding_format is None
-        else _create_encoding_settings(encoding_format, quality, subsampling, optimize)
-    )
+    # Create the encoding, or leave the source to pick one matching the slide
+    loaded_format = None if encoding_format is None else _load_format(encoding_format)
+    has_format_options = quality is not None or subsampling is not None or optimize
+    if isinstance(loaded_format, dict):
+        if has_format_options:
+            raise click.UsageError(
+                "--quality, --subsampling and --optimize can not be used with JSON "
+                "in --format."
+            )
+        encoding = loaded_format
+    else:
+        if loaded_format is None and has_format_options:
+            loaded_format = CliEncodingsOptions.JPEG
+        if optimize and loaded_format != CliEncodingsOptions.JPEG:
+            raise click.UsageError("--optimize is only for --format jpeg.")
+        encoding = (
+            None
+            if loaded_format is None
+            else _create_encoding_settings(
+                loaded_format, quality, subsampling, optimize
+            )
+        )
 
     WsiDicomizer.convert(
         filepath=input_path,
@@ -394,7 +416,7 @@ def main(
         include_confidential=not no_confidential,
         workers=workers,
         chunk_size=chunk_size,
-        encoding=encoding_settings,
+        encoding=encoding,
         force_transcoding=force_transcoding,
         offset_table=offset_table,
         instance_split=instance_split,
@@ -454,6 +476,141 @@ def _create_encoding_settings(
     if encoding_format == CliEncodingsOptions.JPEGXL:
         return JpegXlSettings(level=int(quality) if quality is not None else 90)
     raise ValueError(f"Unsupported encoding format {encoding_format}")
+
+
+def _load_format(
+    value: str,
+) -> CliEncodingsOptions | dict[ImageCriteria, Settings | Transcoding]:
+    """Parse the value of --format.
+
+    Parameters
+    ----------
+    value: str
+        Name of a format, or JSON as text or as the path to a file, holding an
+        entry or a list of entries.
+
+    Returns
+    -------
+    CliEncodingsOptions | dict[ImageCriteria, Settings | Transcoding]
+        The format, or the encodings of the entries for the images they match.
+    """
+    formats = {option.value: option for option in CliEncodingsOptions}
+    if value.lower() in formats:
+        return formats[value.lower()]
+    text = value
+    if not value.lstrip().startswith(("[", "{")):
+        try:
+            if not Path(value).is_file():
+                raise click.BadParameter(
+                    f"{value} is not a format ({', '.join(formats)}), JSON, or a file.",
+                    param_hint="--format",
+                )
+            text = Path(value).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as exception:
+            raise click.BadParameter(
+                f"Could not read {value}: {exception}", param_hint="--format"
+            ) from exception
+    try:
+        loaded = json.loads(text, object_pairs_hook=_load_json_object)
+    except ValueError as exception:
+        raise click.BadParameter(
+            f"Could not parse {value} as JSON: {exception}", param_hint="--format"
+        ) from exception
+    entries = loaded if isinstance(loaded, list) else [loaded]
+    if not entries:
+        raise click.BadParameter(f"No entries in {value}.", param_hint="--format")
+    encodings: dict[ImageCriteria, Settings | Transcoding] = {}
+    for entry in entries:
+        try:
+            criteria, encoding = _load_format_entry(entry)
+            if criteria in encodings:
+                raise ValueError("Another entry is for the same images.")
+        except ValueError as error:
+            raise click.BadParameter(
+                f"{error} In entry {json.dumps(entry)}.", param_hint="--format"
+            ) from error
+        encodings[criteria] = encoding
+    return encodings
+
+
+def _load_format_entry(entry: Any) -> tuple[ImageCriteria, Settings | Transcoding]:
+    """Parse an entry of the JSON of --format.
+
+    Parameters
+    ----------
+    entry: Any
+        The entry, as loaded from JSON.
+
+    Returns
+    -------
+    tuple[ImageCriteria, Settings | Transcoding]
+        Which images the entry is for, and how to encode them.
+
+    Raises
+    ------
+    ValueError
+        If the entry is not valid.
+    """
+    if not isinstance(entry, dict):
+        raise ValueError("An entry must be an object.")
+    keys = ("format", "quality", "image", "color", "bits", "transcode")
+    unknown = [key for key in entry if key not in keys]
+    if unknown:
+        raise ValueError(
+            f"Unknown key {', '.join(unknown)}, the keys are {', '.join(keys)}."
+        )
+    quality = entry.get("quality")
+    if quality is not None and type(quality) not in (int, float):
+        raise ValueError("quality must be a number.")
+    if type(quality) is float and not math.isfinite(quality):
+        raise ValueError("quality must be a finite number.")
+    color = entry.get("color")
+    if color is not None and type(color) is not bool:
+        raise ValueError("color must be true or false.")
+    bits = entry.get("bits")
+    if bits is not None and type(bits) is not int:
+        raise ValueError("bits must be an integer.")
+    encoding_format = _load_choice(
+        entry, "format", {option.value: option for option in CliEncodingsOptions}
+    )
+    if encoding_format is None:
+        raise ValueError("format is required.")
+    criteria = ImageCriteria(
+        image_type=_load_choice(
+            entry, "image", {item.name.lower(): item for item in ImageType}
+        ),
+        samples_per_pixel=None if color is None else 3 if color else 1,
+        bits=bits,
+    )
+    settings = _create_encoding_settings(encoding_format, quality)
+    mode = _load_choice(
+        entry, "transcode", {item.name.lower(): item for item in TranscodingMode}
+    )
+    if mode is None:
+        return criteria, settings
+    return criteria, Transcoding(settings, mode)
+
+
+def _load_choice[ChoiceType](
+    entry: dict[str, Any], key: str, choices: dict[str, ChoiceType]
+) -> ChoiceType | None:
+    """Return the choice named by a key of an entry, or None if it has no value."""
+    value = entry.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or value.lower() not in choices:
+        raise ValueError(f"{key} must be one of {', '.join(choices)}.")
+    return choices[value.lower()]
+
+
+def _load_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Create a JSON object, raising `ValueError` if a key is given twice."""
+    loaded: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in loaded:
+            raise ValueError(f"Key {key} is given twice.")
+        loaded[key] = value
+    return loaded
 
 
 def _load_file_options(options: str | None, hint: str) -> dict[str, Any] | None:
