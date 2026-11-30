@@ -15,6 +15,7 @@
 
 """Source for reading tiffslide compatible file."""
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +33,10 @@ from tiffslide.tiffslide import (
     PROPERTY_NAME_VENDOR,
 )
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Size
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import UidGenerator, WsiMetadata
 
 from wsidicomizer.encoding import PixelFormat
@@ -56,7 +58,13 @@ class TiffSlideSource(OpenSlideLikeSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -73,7 +81,7 @@ class TiffSlideSource(OpenSlideLikeSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | EncodingSettings | None
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,

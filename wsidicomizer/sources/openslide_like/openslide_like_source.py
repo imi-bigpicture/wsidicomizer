@@ -25,9 +25,10 @@ from typing import Any
 from PIL.Image import Image
 from pydicom import Dataset
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Point, Size
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
@@ -61,7 +62,13 @@ class OpenSlideLikeSource(DicomizerSource):
         level_dimensions: Sequence[tuple[int, int]],
         associated_images: Mapping[str, Image],
         base_metadata: WsiDicomizerMetadata,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -87,7 +94,7 @@ class OpenSlideLikeSource(DicomizerSource):
             Associated images in the file.
         base_metadata: OpenSlideLikeMetadata
             Base metadata for the file.
-        encoder: Encoder | EncodingSettings | None
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,

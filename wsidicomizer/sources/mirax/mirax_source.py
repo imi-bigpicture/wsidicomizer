@@ -14,14 +14,16 @@
 
 """Source for reading MIRAX (.mrxs) files with MiraxReader."""
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from pydicom import Dataset
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
@@ -53,7 +55,13 @@ class MiraxSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -70,7 +78,7 @@ class MiraxSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the .mrxs file. Must be on the local filesystem.
-        encoder: Encoder | EncodingSettings | None
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
             Encoder to use. The pyramid is always re-encoded using the encoder. If
             None, the source picks a default matching its pixel format.
         tile_size: int | None

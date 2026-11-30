@@ -19,7 +19,7 @@ like DICOM instances, enabling viewing and saving.
 
 import contextlib
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
 from pathlib import Path
 from typing import Any, Union
@@ -36,9 +36,10 @@ from wsidicom import (
     WsiDicom,
     WsiFile,
 )
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.file import OffsetTableType
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import CallableUidGenerator, UidGenerator, WsiMetadata
 from wsidicom.paths import as_upath
 
@@ -84,7 +85,13 @@ class WsiDicomizer(WsiDicom):
         include_confidential: bool = True,
         metadata_post_processor: Dataset | MetadataPostProcessor | None = None,
         metadata_pre_processor: MetadataPreProcessor | None = None,
-        encoding: EncodingSettings | Encoder | None = None,
+        encoding: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ) = None,
         preferred_source: type[DicomizerSource] | SourceIdentifier | None = None,
         uid_generator: Callable[[], UID] | UidGenerator | None = None,
         file_options: dict[str, Any] | None = None,
@@ -116,9 +123,11 @@ class WsiDicomizer(WsiDicom):
             Optional metadata pre processing by callback, of the metadata read
             from the file before `metadata` and `default_metadata` are merged
             into it.
-        encoding: Optional[Union[EncodingSettings, Encoder]] = None,
-            Encoding setting or encoder to use for transcoding. If None, each
-            source picks a default matching its pixel format.
+        encoding: Encoder | EncodingSettings | Transcoding | Mapping | None = None
+            How to encode images that are encoded anew: an encoder, encoder
+            settings or a `Transcoding`, or a mapping from `ImageCriteria` to any
+            of those. If None, and for images that no criteria match, each source
+            picks a default matching the pixel format.
         preferred_source: type[DicomizerSource] | SourceIdentifier | None = None
             Optional override source to use. If None, the sources whose format
             the file is are tried in priority order, and the first that reads it
@@ -204,7 +213,13 @@ class WsiDicomizer(WsiDicom):
         label: Image | str | Path | None = None,
         workers: int | None = None,
         chunk_size: int | None = None,
-        encoding: Encoder | EncodingSettings | None = None,
+        encoding: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ) = None,
         force_transcoding: bool = False,
         offset_table: Union["str", OffsetTableType] = OffsetTableType.BASIC,
         instance_split: InstanceSplit = InstanceSplit.NONE,
@@ -273,15 +288,18 @@ class WsiDicomizer(WsiDicom):
         chunk_size: Optional[int] = None,
             Chunk size (number of tiles) to process at a time. Actual chunk
             size also depends on minimum_chunk_size from image_data.
-        encoding: Optional[Union[EncodingSettings, Encoder]] = None,
-            Encoding setting or encoder to use for images that cannot be passed
-            through, or for all images if `force_transcoding=True`. Bits and
-            channels that settings do not give are taken from the images, while an
-            encoder is used as it is. If None, each source picks a default
-            matching its pixel format. With
-            `JpegSettings(optimize=True)`, JPEG Baseline images that are passed
-            through also get optimized Huffman tables, without changing their
-            pixels. Images in other transfer syntaxes are still passed through.
+        encoding: Encoder | EncodingSettings | Transcoding | Mapping | None = None
+            Encoder, encoder settings or `Transcoding` to use for images that
+            cannot be passed through, or for all images if
+            `force_transcoding=True`, or a mapping from `ImageCriteria` to any of
+            those, to encode images differently by type, samples per pixel and
+            bits. Bits and channels that settings do not give are taken from the
+            images, while an encoder is used as it is. If None, and for images
+            that no criteria match, each source picks a default matching the pixel
+            format. With `JpegSettings(optimize=True)`, JPEG Baseline images that
+            are passed through also get optimized Huffman tables, without changing
+            their pixels. Images in other transfer syntaxes are still passed
+            through, unless a `Transcoding` states another mode.
         force_transcoding: bool = False,
             If True, re-encode images using `encoding` even when the source
             transfer syntax is DICOM-compatible. If `encoding` is None, they are

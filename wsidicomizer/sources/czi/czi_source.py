@@ -14,14 +14,16 @@
 
 """Source for reading czi file."""
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from czifile import CziFile
 from pydicom import Dataset
 from upath import UPath
-from wsidicom.codec import Encoder
+from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
+from wsidicom.instance import ImageCriteria
 from wsidicom.metadata import UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
@@ -38,7 +40,13 @@ class CziSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | EncodingSettings | None,
+        encoder: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -54,7 +62,7 @@ class CziSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | EncodingSettings | None
+        encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
