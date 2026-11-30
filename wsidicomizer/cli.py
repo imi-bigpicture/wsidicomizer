@@ -208,10 +208,13 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
     "--format",
     "encoding_format",
     type=click.Choice(CliEncodingsOptions, case_sensitive=False),
-    default=CliEncodingsOptions.JPEG,
+    default=None,
     help=(
         "Encoding format to use if lossless conversion not possible or if "
-        "forcing transcoding."
+        "forcing transcoding. Encodes the color or grayscale and the bits of the "
+        "slide; jpeg can not encode 16 bits. Default: jpeg for 8-bit slides, "
+        "jpeg2000 for deeper ones. Giving --quality, --subsampling or --optimize "
+        "without --format selects jpeg."
     ),
 )
 @click.option(
@@ -233,7 +236,7 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
     help=(
         "Subsampling option if using jpeg for encoding. Use '444' "
         "for no subsampling, '422' for 2x1 subsampling, and '420' for "
-        "2x2 subsampling."
+        "2x2 subsampling. Default: '422'."
     ),
 )
 @click.option(
@@ -361,17 +364,22 @@ def main(
     except ValueError as error:
         raise click.UsageError(str(error)) from error
 
+    if encoding_format is None and (
+        quality is not None or subsampling is not None or optimize
+    ):
+        encoding_format = CliEncodingsOptions.JPEG
+
     if optimize and encoding_format != CliEncodingsOptions.JPEG:
         raise click.UsageError("--optimize is only for --format jpeg.")
 
-    # Create encoding settings
+    # Create encoding settings, or leave the source to pick one matching the slide
     if encoding_format is None:
         encoding_settings = None
     elif encoding_format == CliEncodingsOptions.JPEG:
         subsampling_enum = (
             Subsampling.from_string(subsampling)
             if subsampling is not None
-            else Subsampling.R420
+            else Subsampling.R422
         )
         encoding_settings = JpegSettings(
             quality=int(quality) if quality is not None else 80,

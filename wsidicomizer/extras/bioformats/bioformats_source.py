@@ -21,12 +21,13 @@ from typing import Any
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.metadata import UidGenerator
 from wsidicom.metadata.wsi import WsiMetadata
 from wsidicom.paths import as_local_path
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.extras.bioformats.bioformats_image_data import BioformatsImageData
 from wsidicomizer.extras.bioformats.bioformats_reader import BioformatsReader
 from wsidicomizer.image_data import BaseDicomizerImageData
@@ -41,7 +42,7 @@ class BioformatsSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -59,7 +60,7 @@ class BioformatsSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
@@ -132,10 +133,10 @@ class BioformatsSource(DicomizerSource):
         return WsiDicomizerMetadata()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         # Untested: no greyscale bioformats fixture in testdata. Wired for parity.
         index = self._pyramid_image_index
-        return self._pixel_format_from(
+        return PixelFormat.from_dtype(
             self._reader.samples_per_pixel(index), self._reader.dtype(index)
         )
 
@@ -182,16 +183,26 @@ class BioformatsSource(DicomizerSource):
     def _create_label_image_data(self) -> BaseDicomizerImageData | None:
         if self._label_image_index is None:
             return None
-        return BioformatsImageData(
-            self._reader, self._tile_size, self._encoder, self._label_image_index, 0
+        index = self._label_image_index
+        encoder = self._encoders.for_pixel_format(
+            PixelFormat.from_dtype(
+                self._reader.samples_per_pixel(index),
+                self._reader.dtype(index),
+            )
         )
+        return BioformatsImageData(self._reader, self._tile_size, encoder, index, 0)
 
     def _create_overview_image_data(self) -> BaseDicomizerImageData | None:
         if self._overview_image_index is None:
             return None
-        return BioformatsImageData(
-            self._reader, self._tile_size, self._encoder, self._overview_image_index, 0
+        index = self._overview_image_index
+        encoder = self._encoders.for_pixel_format(
+            PixelFormat.from_dtype(
+                self._reader.samples_per_pixel(index),
+                self._reader.dtype(index),
+            )
         )
+        return BioformatsImageData(self._reader, self._tile_size, encoder, index, 0)
 
     def _create_thumbnail_image_data(self) -> BaseDicomizerImageData | None:
         # TODO support reading thumbnails from bioformats

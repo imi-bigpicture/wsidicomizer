@@ -21,12 +21,13 @@ from czifile import CziFile
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.metadata import UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
 from wsidicomizer.config import get_settings
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.image_data import BaseDicomizerImageData
 from wsidicomizer.metadata import MetadataPostProcessor, MetadataPreProcessor
 from wsidicomizer.sources.czi.czi_image_data import CziImageData
@@ -37,7 +38,7 @@ class CziSource(DicomizerSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -53,7 +54,7 @@ class CziSource(DicomizerSource):
         ----------
         filepath: UPath
             Path to the file.
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
@@ -99,9 +100,9 @@ class CziSource(DicomizerSource):
         return self._czi.close()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         samples_per_pixel, dtype = CziImageData.detect_pixel_format(self._czi)
-        return self._pixel_format_from(samples_per_pixel, dtype)
+        return PixelFormat.from_dtype(samples_per_pixel, dtype)
 
     @property
     def prefer_regenerated_pyramid(self) -> bool:

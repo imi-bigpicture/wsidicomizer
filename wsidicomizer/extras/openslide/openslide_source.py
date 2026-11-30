@@ -20,12 +20,13 @@ from typing import Any
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
-from wsidicom.codec.settings import Channels
+from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Size
 from wsidicom.metadata import UidGenerator
 from wsidicom.metadata.wsi import WsiMetadata
 from wsidicom.paths import as_local_path
 
+from wsidicomizer.encoding import PixelFormat
 from wsidicomizer.extras.openslide.openslide import (
     PROPERTY_NAME_BACKGROUND_COLOR,
     PROPERTY_NAME_BARCODE,
@@ -57,7 +58,7 @@ class OpenSlideSource(OpenSlideLikeSource):
     def __init__(
         self,
         filepath: UPath,
-        encoder: Encoder | None,
+        encoder: Encoder | EncodingSettings | None,
         tile_size: int | None = None,
         metadata: WsiMetadata | None = None,
         default_metadata: WsiMetadata | None = None,
@@ -74,7 +75,7 @@ class OpenSlideSource(OpenSlideLikeSource):
         filepath: UPath
             Path to the file.
         encoder: Encoder
-        encoder: Encoder | None
+        encoder: Encoder | EncodingSettings | None
             Encoder to use. Pyramid is always re-encoded using the encoder.
             If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
@@ -145,9 +146,9 @@ class OpenSlideSource(OpenSlideLikeSource):
         return self._slide.close()
 
     @property
-    def _pixel_format(self) -> tuple[Channels, int]:
+    def _pixel_format(self) -> PixelFormat:
         # OpenSlide always presents 8-bit RGB.
-        return Channels.RGB, 8
+        return PixelFormat(3, 8)
 
     @staticmethod
     def is_supported(

@@ -1,0 +1,440 @@
+#    Copyright 2026 SECTRA AB
+#
+#    Licensed under the Apache License, Version 2.0 (the "License");
+#    you may not use this file except in compliance with the License.
+#    You may obtain a copy of the License at
+#
+#        http://www.apache.org/licenses/LICENSE-2.0
+#
+#    Unless required by applicable law or agreed to in writing, software
+#    distributed under the License is distributed on an "AS IS" BASIS,
+#    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#    See the License for the specific language governing permissions and
+#    limitations under the License.
+
+"""Tests of the encoding chosen when converting with the cli."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import tifffile
+from click.testing import CliRunner, Result
+from PIL import Image
+from pydicom.uid import HTJ2K, JPEG2000, UID, JPEGBaseline8Bit
+from wsidicom import WsiDicom
+from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings
+from wsidicom.codec.settings import (
+    Channels,
+    HTJpeg2000Settings,
+    JpegLosslessSettings,
+    JpegLsSettings,
+    Settings,
+)
+
+from wsidicomizer.cli import main
+from wsidicomizer.sources.openslide_like.openslide_like_source import (
+    OpenSlideLikeAssociatedImageType,
+)
+from wsidicomizer.sources.tiffslide import TiffSlideSource
+from wsidicomizer.wsidicomizer import SourceIdentifier, WsiDicomizer
+
+# pydicom does not name this transfer syntax
+JPEGXL = UID("1.2.840.10008.1.2.4.112")
+
+
+@pytest.mark.unittest
+class TestCliEncoding:
+    @staticmethod
+    def write_slide(path: Path, shape: tuple[int, ...], dtype: type) -> Path:
+        """Write a tiled TIFF that states its pixel spacing."""
+        gradient = np.linspace(0, np.iinfo(dtype).max, shape[1]).astype(dtype)
+        pixels = np.empty(shape, dtype)
+        pixels[:] = gradient.reshape((1, -1) + (1,) * (len(shape) - 2))
+        tifffile.imwrite(
+            path,
+            pixels,
+            tile=(256, 256),
+            photometric="minisblack" if len(shape) == 2 else "rgb",
+            resolution=(20000, 20000),
+            resolutionunit="CENTIMETER",
+        )
+        return path
+
+    @staticmethod
+    def convert(input_path: Path, output_path: Path, *options: str) -> Result:
+        """Convert with the cli, using the tiffslide source."""
+        return CliRunner().invoke(
+            main,
+            [
+                "-i",
+                str(input_path),
+                "-o",
+                str(output_path),
+                "--source",
+                SourceIdentifier.TIFFSLIDE.value,
+                *options,
+            ],
+        )
+
+    @staticmethod
+    def base_level_format(path: Path) -> tuple[UID, str, int]:
+        """Return transfer syntax, photometric interpretation, and bits."""
+        with WsiDicom.open(path) as wsi:
+            image_data = wsi.levels.base_level.default_instance.image_data
+            return (
+                image_data.transfer_syntax,
+                image_data.photometric_interpretation,
+                image_data.bits,
+            )
+
+    @pytest.mark.parametrize(
+        ["shape", "dtype", "expected"],
+        [
+            ((512, 512), np.uint8, (JPEGBaseline8Bit, "MONOCHROME2", 8)),
+            ((512, 512), np.uint16, (JPEG2000, "MONOCHROME2", 16)),
+            ((512, 512, 3), np.uint8, (JPEGBaseline8Bit, "YBR_FULL_422", 8)),
+            ((512, 512, 3), np.uint16, (JPEG2000, "YBR_ICT", 16)),
+        ],
+    )
+    def test_default_encoding_matches_slide(
+        self,
+        tmp_path: Path,
+        shape: tuple[int, ...],
+        dtype: type,
+        expected: tuple[UID, str, int],
+    ):
+        # Arrange
+        input_path = self.write_slide(tmp_path.joinpath("slide.tiff"), shape, dtype)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        result = self.convert(input_path, output_path)
+
+        # Assert
+        assert result.exit_code == 0, result.exception
+        assert self.base_level_format(output_path) == expected
+
+    @pytest.mark.parametrize(
+        ["shape", "dtype", "encoding_format", "expected"],
+        [
+            ((512, 512), np.uint8, "jpeg", (JPEGBaseline8Bit, "MONOCHROME2", 8)),
+            ((512, 512), np.uint8, "jpeg2000", (JPEG2000, "MONOCHROME2", 8)),
+            ((512, 512), np.uint16, "jpeg2000", (JPEG2000, "MONOCHROME2", 16)),
+            ((512, 512), np.uint16, "htjpeg2000", (HTJ2K, "MONOCHROME2", 16)),
+            ((512, 512), np.uint16, "jpegxl", (JPEGXL, "MONOCHROME2", 16)),
+            ((512, 512, 3), np.uint8, "jpeg2000", (JPEG2000, "YBR_ICT", 8)),
+            ((512, 512, 3), np.uint16, "jpeg2000", (JPEG2000, "YBR_ICT", 16)),
+            ((512, 512, 3), np.uint16, "htjpeg2000", (HTJ2K, "YBR_ICT", 16)),
+        ],
+    )
+    def test_format_encodes_pixel_format_of_slide(
+        self,
+        tmp_path: Path,
+        shape: tuple[int, ...],
+        dtype: type,
+        encoding_format: str,
+        expected: tuple[UID, str, int],
+    ):
+        # Arrange
+        input_path = self.write_slide(tmp_path.joinpath("slide.tiff"), shape, dtype)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        result = self.convert(input_path, output_path, "--format", encoding_format)
+
+        # Assert
+        assert result.exit_code == 0, result.exception
+        assert self.base_level_format(output_path) == expected
+
+    @pytest.mark.parametrize(
+        "options", [["--format", "jpeg"], ["--quality", "90"], ["--optimize"]]
+    )
+    @pytest.mark.parametrize("shape", [(512, 512), (512, 512, 3)])
+    def test_jpeg_on_deeper_slide_gives_error(
+        self, tmp_path: Path, shape: tuple[int, ...], options: list[str]
+    ):
+        # Arrange
+        input_path = self.write_slide(tmp_path.joinpath("slide.tiff"), shape, np.uint16)
+
+        # Act
+        result = self.convert(input_path, tmp_path.joinpath("output"), *options)
+
+        # Assert
+        assert result.exit_code != 0
+        assert isinstance(result.exception, ValueError)
+        assert "does not match the slide" in str(result.exception)
+
+    @pytest.mark.parametrize(
+        "encoding",
+        [
+            Jpeg2kSettings(bits=8),
+            Jpeg2kSettings(channels=Channels.YBR),
+            Encoder.create_for_settings(Jpeg2kSettings()),
+        ],
+    )
+    def test_given_encoding_not_matching_slide_gives_error(
+        self, tmp_path: Path, encoding: Encoder | Settings
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512), np.uint16
+        )
+
+        # Act & Assert
+        with pytest.raises(ValueError, match="does not match the slide"):
+            WsiDicomizer.convert(
+                input_path,
+                tmp_path.joinpath("output"),
+                encoding=encoding,
+                preferred_source=SourceIdentifier.TIFFSLIDE,
+            )
+
+    @staticmethod
+    def write_deep_slide_with_color_label(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> Path:
+        """Write a 16-bit grayscale slide, and have the tiffslide source give it
+        an RGB label, as a tiff holds none."""
+        label = Image.new("RGB", (64, 64), (200, 30, 30))
+        monkeypatch.setattr(
+            TiffSlideSource,
+            "_get_associated_image",
+            lambda source, image_type: (
+                label if image_type == OpenSlideLikeAssociatedImageType.LABEL else None
+            ),
+        )
+        return TestCliEncoding.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512), np.uint16
+        )
+
+    @pytest.mark.parametrize(
+        ["encoding", "expected_label"],
+        [
+            (None, (JPEGBaseline8Bit, "YBR_FULL_422", 8)),
+            (Jpeg2kSettings(), (JPEG2000, "YBR_ICT", 8)),
+        ],
+    )
+    def test_color_label_of_grayscale_slide_is_encoded_in_color(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        encoding: Settings | None,
+        expected_label: tuple[UID, str, int],
+    ):
+        # Arrange
+        input_path = self.write_deep_slide_with_color_label(tmp_path, monkeypatch)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path,
+            output_path,
+            encoding=encoding,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        with WsiDicom.open(output_path) as wsi:
+            assert wsi.labels is not None
+            image_data = wsi.labels[0].default_instance.image_data
+            assert (
+                image_data.transfer_syntax,
+                image_data.photometric_interpretation,
+                image_data.bits,
+            ) == expected_label
+            red, green, blue = np.asarray(wsi.read_label())[32, 32]
+            assert red > 150 and green < 80 and blue < 80
+
+    def test_given_bits_not_matching_label_give_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        # Arrange
+        input_path = self.write_deep_slide_with_color_label(tmp_path, monkeypatch)
+
+        # Act & Assert
+        with pytest.raises(ValueError, match="must match image data bits"):
+            WsiDicomizer.convert(
+                input_path,
+                tmp_path.joinpath("output"),
+                encoding=Jpeg2kSettings(bits=16),
+                preferred_source=SourceIdentifier.TIFFSLIDE,
+            )
+
+    def test_given_bits_not_matching_label_convert_without_label(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        # Arrange
+        input_path = self.write_deep_slide_with_color_label(tmp_path, monkeypatch)
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path,
+            output_path,
+            encoding=Jpeg2kSettings(bits=16),
+            include_label=False,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        assert self.base_level_format(output_path) == (JPEG2000, "MONOCHROME2", 16)
+
+    def test_deep_color_slide_without_encoding_is_encoded_with_its_bits(
+        self, tmp_path: Path
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint16
+        )
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path, output_path, preferred_source=SourceIdentifier.TIFFSLIDE
+        )
+
+        # Assert
+        assert self.base_level_format(output_path) == (JPEG2000, "YBR_ICT", 16)
+
+    @pytest.mark.parametrize(
+        ["shape", "message"],
+        [
+            ((512, 512), "does not match the slide"),
+            ((512, 512, 3), "does not support color with 12 bits"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "encoding",
+        [JpegSettings(bits=12), Jpeg2kSettings(bits=12), JpegLsSettings(bits=12)],
+    )
+    def test_fewer_bits_than_the_slide_give_error(
+        self,
+        tmp_path: Path,
+        shape: tuple[int, ...],
+        message: str,
+        encoding: Settings,
+    ):
+        # Arrange
+        input_path = self.write_slide(tmp_path.joinpath("slide.tiff"), shape, np.uint16)
+
+        # Act & Assert
+        with pytest.raises(ValueError, match=message):
+            WsiDicomizer.convert(
+                input_path,
+                tmp_path.joinpath("output"),
+                encoding=encoding,
+                preferred_source=SourceIdentifier.TIFFSLIDE,
+            )
+
+    @pytest.mark.parametrize(
+        "encoding",
+        [
+            Jpeg2kSettings(levels=[0], bits=16),
+            HTJpeg2000Settings(levels=[0], bits=16),
+            JpegLsSettings(level=0, bits=16),
+            JpegLosslessSettings(bits=16),
+        ],
+    )
+    def test_deep_color_slide_is_encoded_losslessly(
+        self, tmp_path: Path, encoding: Settings
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint16
+        )
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path,
+            output_path,
+            encoding=encoding,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        with WsiDicom.open(output_path) as wsi:
+            pixels = wsi.read_region((0, 0), 0, (512, 512), as_array=True)
+        assert np.array_equal(pixels, tifffile.imread(input_path))
+
+    @pytest.mark.parametrize(
+        "options",
+        [["--format", "jpeg"], ["--quality", "90"], ["--optimize"]],
+    )
+    def test_jpeg_options_on_color_slide_encode_jpeg(
+        self, tmp_path: Path, options: list[str]
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint8
+        )
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        result = self.convert(input_path, output_path, *options)
+
+        # Assert
+        assert result.exit_code == 0, result.exception
+        assert self.base_level_format(output_path) == (
+            JPEGBaseline8Bit,
+            "YBR_FULL_422",
+            8,
+        )
+
+    @pytest.mark.integrationtest
+    @pytest.mark.parametrize(
+        ["file_format", "file"],
+        [("svs", "CMU-1-JP2K-33005/CMU-1-JP2K-33005.svs")],
+        scope="module",
+    )
+    def test_force_transcoding_without_encoding_transcodes(
+        self, wsi_file: Path, tmp_path: Path
+    ):
+        # Arrange - the tiles are jpeg 2000, which is copied if not forced
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            wsi_file,
+            output_path,
+            include_levels=[-1],
+            force_transcoding=True,
+        )
+
+        # Assert
+        with WsiDicom.open(output_path) as wsi:
+            image_data = wsi.levels[-1].default_instance.image_data
+            assert image_data.transfer_syntax == JPEGBaseline8Bit
+
+    @pytest.mark.parametrize(
+        "encoding",
+        [
+            JpegSettings(),
+            JpegSettings(channels=Channels.GRAYSCALE),
+            Encoder.create_for_settings(JpegSettings(channels=Channels.GRAYSCALE)),
+        ],
+    )
+    def test_matching_grayscale_encoding_is_accepted(
+        self, tmp_path: Path, encoding: Encoder | Settings
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512), np.uint8
+        )
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            input_path,
+            output_path,
+            encoding=encoding,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        assert self.base_level_format(output_path) == (
+            JPEGBaseline8Bit,
+            "MONOCHROME2",
+            8,
+        )
