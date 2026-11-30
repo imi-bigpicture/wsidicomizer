@@ -222,9 +222,11 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
         "which encodes the color or grayscale and the bits of the slide, where "
         "jpeg can not encode 16 bits. Or JSON, as text or as the path to a file, "
         "to encode images differently: an object, or a list of objects, each with "
-        "'format' and optionally 'quality', 'image' (volume, label, overview or "
-        "thumbnail), 'color' (true or false), 'bits' (8 or 16) and 'transcode' "
-        "(match, always or when_required). 'image', 'color' and 'bits' say which "
+        "'format' and optionally 'quality', 'subsampling' (as --subsampling, "
+        "jpeg only), 'optimize' (true or false, jpeg only), 'image' (volume, "
+        "label, overview or thumbnail), 'color' (true or false), 'bits' (8 or 16) "
+        "and 'transcode' (match, always or when_required). 'image', 'color' and "
+        "'bits' say which "
         "images an object is for, the one matching an image best is used, and "
         "images that none match get the default. --force-transcoding transcodes "
         "every image, whatever 'transcode' says. "
@@ -553,7 +555,8 @@ def _load_format_entry(entry: Any) -> tuple[ImageCriteria, Settings | Transcodin
     """
     if not isinstance(entry, dict):
         raise ValueError("An entry must be an object.")
-    keys = ("format", "quality", "image", "color", "bits", "transcode")
+    jpeg_keys = ("subsampling", "optimize")
+    keys = ("format", "quality", *jpeg_keys, "image", "color", "bits", "transcode")
     unknown = [key for key in entry if key not in keys]
     if unknown:
         raise ValueError(
@@ -564,6 +567,13 @@ def _load_format_entry(entry: Any) -> tuple[ImageCriteria, Settings | Transcodin
         raise ValueError("quality must be a number.")
     if type(quality) is float and not math.isfinite(quality):
         raise ValueError("quality must be a finite number.")
+    optimize = entry.get("optimize")
+    if optimize is not None and type(optimize) is not bool:
+        raise ValueError("optimize must be true or false.")
+    subsamplings = [item.name.removeprefix("R") for item in Subsampling]
+    subsampling = _load_choice(
+        entry, "subsampling", {name: name for name in subsamplings}
+    )
     color = entry.get("color")
     if color is not None and type(color) is not bool:
         raise ValueError("color must be true or false.")
@@ -575,6 +585,9 @@ def _load_format_entry(entry: Any) -> tuple[ImageCriteria, Settings | Transcodin
     )
     if encoding_format is None:
         raise ValueError("format is required.")
+    for key in jpeg_keys:
+        if encoding_format != CliEncodingsOptions.JPEG and entry.get(key) is not None:
+            raise ValueError(f"{key} is only for jpeg.")
     criteria = ImageCriteria(
         image_type=_load_choice(
             entry, "image", {item.name.lower(): item for item in ImageType}
@@ -582,7 +595,9 @@ def _load_format_entry(entry: Any) -> tuple[ImageCriteria, Settings | Transcodin
         samples_per_pixel=None if color is None else 3 if color else 1,
         bits=bits,
     )
-    settings = _create_encoding_settings(encoding_format, quality)
+    settings = _create_encoding_settings(
+        encoding_format, quality, subsampling, bool(optimize)
+    )
     mode = _load_choice(
         entry, "transcode", {item.name.lower(): item for item in TranscodingMode}
     )

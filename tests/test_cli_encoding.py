@@ -15,6 +15,7 @@
 """Tests of the encoding chosen when converting with the cli."""
 
 import json
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ import pytest
 import tifffile
 from click.testing import CliRunner, Result
 from PIL import Image
+from PIL.JpegImagePlugin import JpegImageFile
 from pydicom.uid import (
     HTJ2K,
     JPEG2000,
@@ -38,6 +40,7 @@ from wsidicom.codec.settings import (
     JpegLsSettings,
     Settings,
 )
+from wsidicom.geometry import Point
 
 from wsidicomizer.cli import main
 from wsidicomizer.sources.openslide_like.openslide_like_source import (
@@ -93,6 +96,15 @@ class TestCliEncoding:
                 image_data.transfer_syntax,
                 image_data.photometric_interpretation,
                 image_data.bits,
+            )
+
+    @staticmethod
+    def base_level_tile(path: Path) -> bytes:
+        """Return the first encoded tile of the base level."""
+        with WsiDicom.open(path) as wsi:
+            image_data = wsi.levels.base_level.default_instance.image_data
+            return image_data.get_encoded_tile(
+                Point(0, 0), image_data.default_z, image_data.default_path
             )
 
     @pytest.mark.parametrize(
@@ -444,6 +456,54 @@ class TestCliEncoding:
         assert self.base_level_format(output_path) == (HTJ2K, "MONOCHROME2", 8)
 
     @pytest.mark.parametrize(
+        ["subsampling", "expected"],
+        [(None, (2, 1)), ("444", (1, 1)), ("420", (2, 2))],
+    )
+    def test_json_format_encodes_jpeg_with_the_subsampling_of_the_entry(
+        self,
+        tmp_path: Path,
+        subsampling: str | None,
+        expected: tuple[int, int],
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint8
+        )
+        output_path = tmp_path.joinpath("output")
+        entry = {"format": "jpeg", "subsampling": subsampling}
+
+        # Act
+        result = self.convert(input_path, output_path, "--format", json.dumps(entry))
+
+        # Assert
+        assert result.exit_code == 0, result.output
+        with Image.open(BytesIO(self.base_level_tile(output_path))) as tile:
+            assert isinstance(tile, JpegImageFile)
+            # the sampling factors of the luminance, relative to the chrominance
+            assert tile.layer[0][1:3] == expected
+
+    def test_json_format_encodes_jpeg_with_optimized_tables_if_the_entry_says_so(
+        self, tmp_path: Path
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint8
+        )
+        outputs = [tmp_path.joinpath("default"), tmp_path.joinpath("optimized")]
+        entries = [{"format": "jpeg"}, {"format": "jpeg", "optimize": True}]
+
+        # Act
+        results = [
+            self.convert(input_path, output, "--format", json.dumps(entry))
+            for output, entry in zip(outputs, entries, strict=True)
+        ]
+
+        # Assert
+        assert [result.exit_code for result in results] == [0, 0]
+        default, optimized = [self.base_level_tile(output) for output in outputs]
+        assert len(optimized) < len(default)
+
+    @pytest.mark.parametrize(
         "label_entry",
         [
             {"image": "label", "format": "jpeg2000"},
@@ -487,6 +547,10 @@ class TestCliEncoding:
             ('{"format": "jpeg", "quality": NaN}', "quality must be a finite"),
             ('{"format": "png", "format": "jpeg"}', "Key format is given twice"),
             ('{"format": "jpeg", "image": "macro"}', "image must be one of"),
+            ('{"format": "jpeg", "subsampling": 422}', "subsampling must be one of"),
+            ('{"format": "jpeg", "optimize": 1}', "optimize must be true or false"),
+            ('{"format": "jpeg2000", "subsampling": "444"}', "only for jpeg"),
+            ('{"format": "jpegxl", "optimize": true}', "only for jpeg"),
             ('{"format": "jpeg", "color": 1}', "color must be true or false"),
             ('{"format": "jpeg", "bits": "8"}', "bits must be an integer"),
             ('{"format": "jpeg", "bits": 12}', "12"),
