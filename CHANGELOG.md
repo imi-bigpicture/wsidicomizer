@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `--subsampling` option of the cli failed for every value, as the choices were the names of the `Subsampling` members, such as `r422`, which could not be read as a subsampling. The choices are now `444`, `422`, `420`, `411` and `440`.
 - `clear_cache()` and `resize_cache()` of a slide opened with `WsiDicomizer.open()` raised `AttributeError`, as `DicomizerSource` did not create the decoded frame cache of the wsidicom `Source`.
 - The cli failed to convert grayscale slides, as it always gave a color encoding.
 - `force_transcoding=True` without an `encoding` copied the tiles. They are now encoded with the default encoding of the source, adapted to each image.

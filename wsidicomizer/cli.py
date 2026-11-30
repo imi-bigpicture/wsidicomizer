@@ -49,6 +49,9 @@ class CliEncodingsOptions(Enum):
     JPEGXL = "jpegxl"
 
 
+# The subsamplings of jpeg, as `Subsampling.from_string()` takes them.
+_SUBSAMPLINGS = [item.name.removeprefix("R") for item in Subsampling]
+
 # Distribution names (not import names) of the packages wsidicomizer is tightly
 # coupled to: core, source readers, and codecs. Optional ones may be absent.
 _VERSION_PACKAGES = [
@@ -248,7 +251,7 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
 )
 @click.option(
     "--subsampling",
-    type=click.Choice(Subsampling, case_sensitive=False),
+    type=click.Choice(_SUBSAMPLINGS),
     default=None,
     help=(
         "Subsampling option if using jpeg for encoding. Use '444' "
@@ -570,9 +573,8 @@ def _load_format_entry(entry: Any) -> tuple[ImageCriteria, Settings | Transcodin
     optimize = entry.get("optimize")
     if optimize is not None and type(optimize) is not bool:
         raise ValueError("optimize must be true or false.")
-    subsamplings = [item.name.removeprefix("R") for item in Subsampling]
     subsampling = _load_choice(
-        entry, "subsampling", {name: name for name in subsamplings}
+        entry, "subsampling", {name: name for name in _SUBSAMPLINGS}
     )
     color = entry.get("color")
     if color is not None and type(color) is not bool:

@@ -457,6 +457,35 @@ class TestCliEncoding:
 
     @pytest.mark.parametrize(
         ["subsampling", "expected"],
+        [
+            ("444", (1, 1)),
+            ("422", (2, 1)),
+            ("420", (2, 2)),
+            ("411", (4, 1)),
+            ("440", (1, 2)),
+        ],
+    )
+    def test_subsampling_option_encodes_jpeg_with_it(
+        self, tmp_path: Path, subsampling: str, expected: tuple[int, int]
+    ):
+        # Arrange
+        input_path = self.write_slide(
+            tmp_path.joinpath("slide.tiff"), (512, 512, 3), np.uint8
+        )
+        output_path = tmp_path.joinpath("output")
+
+        # Act
+        result = self.convert(input_path, output_path, "--subsampling", subsampling)
+
+        # Assert
+        assert result.exit_code == 0, result.output
+        with Image.open(BytesIO(self.base_level_tile(output_path))) as tile:
+            assert isinstance(tile, JpegImageFile)
+            # the sampling factors of the luminance, relative to the chrominance
+            assert tile.layer[0][1:3] == expected
+
+    @pytest.mark.parametrize(
+        ["subsampling", "expected"],
         [(None, (2, 1)), ("444", (1, 1)), ("420", (2, 2))],
     )
     def test_json_format_encodes_jpeg_with_the_subsampling_of_the_entry(
@@ -595,7 +624,9 @@ class TestCliEncoding:
         assert "--format" in result.output
         assert "Could not read" in result.output
 
-    @pytest.mark.parametrize("options", [["--quality", "90"], ["--optimize"]])
+    @pytest.mark.parametrize(
+        "options", [["--quality", "90"], ["--subsampling", "444"], ["--optimize"]]
+    )
     def test_format_option_with_json_format_gives_error(
         self, tmp_path: Path, options: list[str]
     ):
