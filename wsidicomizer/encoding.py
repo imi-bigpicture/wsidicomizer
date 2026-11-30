@@ -168,10 +168,32 @@ class EncoderSelector:
         return self.for_pixel_format(image_type, pixel_format)
 
     @property
-    def default_settings(self) -> EncodingSettings:
-        """Settings of the encoding used if none is supplied, without bits and
-        channels, so that they can be adapted to each image."""
-        return self._default_settings(self._pyramid.bits)
+    def forced_encoding(
+        self,
+    ) -> (
+        Encoder | EncodingSettings | Mapping[ImageCriteria, Encoder | EncodingSettings]
+    ):
+        """The encoding to save with to transcode every image.
+
+        The modes that a `Transcoding` states are left out, so that the mode of
+        the save applies. Without a supplied encoding it is the default, and with
+        a mapping, images that no criteria match get the default for their bits.
+        """
+        if self._encoding is None:
+            return self._default_settings(self._pyramid.bits)
+        if not isinstance(self._encoding, Mapping):
+            return self._without_mode(self._encoding)
+        forced = {
+            criteria: self._without_mode(encoding)
+            for criteria, encoding in self._encoding.items()
+        }
+        if ImageCriteria() not in forced:
+            # Only criteria more precise than these are preferred over them.
+            for bits in (8, 16):
+                forced.setdefault(
+                    ImageCriteria(bits=bits), self._default_settings(bits)
+                )
+        return forced
 
     def _supplied_for(
         self, image_type: ImageType, pixel_format: PixelFormat

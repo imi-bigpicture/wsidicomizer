@@ -10,8 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `max_decoded_frame_cache_size` setting, 512 MiB by default: sources that need a larger decoded frame cache than the wsidicom `decoded_frame_cache_size` setting may use up to this size.
-- `DicomizerSource.default_encoding`, the settings of the encoding used if none is given.
-- `encoding` of `WsiDicomizer.open()` and `convert()` also takes a `Transcoding`, and a mapping from `ImageCriteria` to encoders, encoder settings or `Transcoding`, to encode images differently by type, samples per pixel and bits.
+- `encoding` of `WsiDicomizer.open()` and `convert()` also takes a `Transcoding`, and a mapping from `ImageCriteria` to encoders, encoder settings or `Transcoding`, to encode images differently by type, samples per pixel and bits. With `force_transcoding=True` every image is transcoded: the mode a `Transcoding` states is not used, and images that no criteria match get the default for their pixel format.
 
 ### Changed
 

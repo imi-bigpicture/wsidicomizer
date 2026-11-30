@@ -169,10 +169,14 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         return self._encoders.pyramid_encoder
 
     @property
-    def default_encoding(self) -> EncodingSettings:
-        """Settings of the encoding used if none is supplied, without bits and
-        channels, so that they can be adapted to each image."""
-        return self._encoders.default_settings
+    def forced_encoding(
+        self,
+    ) -> (
+        Encoder | EncodingSettings | Mapping[ImageCriteria, Encoder | EncodingSettings]
+    ):
+        """The encoding to save with to transcode every image, see
+        `EncoderSelector.forced_encoding`."""
+        return self._encoders.forced_encoding
 
     @property
     @abstractmethod

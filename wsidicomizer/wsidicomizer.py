@@ -302,8 +302,10 @@ class WsiDicomizer(WsiDicom):
             through, unless a `Transcoding` states another mode.
         force_transcoding: bool = False,
             If True, re-encode images using `encoding` even when the source
-            transfer syntax is DICOM-compatible. If `encoding` is None, they are
-            encoded with the default the source picks for its pixel format.
+            transfer syntax is DICOM-compatible. The mode that a `Transcoding`
+            states is then not used, and images that no criteria match, or all
+            images if `encoding` is None, are encoded with the default for their
+            pixel format.
         offset_table: Union["str", OffsetTableType] = OffsetTableType.BASIC,
             Offset table to use, 'bot' basic offset table, 'eot' extended
             offset table, 'empty' - empty offset table.
@@ -374,8 +376,8 @@ class WsiDicomizer(WsiDicom):
                 add_missing_levels = include_levels is None and (
                     wsi._prefer_regenerated_pyramid
                 )
-            if force_transcoding and encoding is None:
-                encoding = wsi._default_encoding
+            if force_transcoding:
+                encoding = wsi._forced_encoding(encoding)
             created_files = wsi.save(
                 output_path,
                 uid_generator,
@@ -402,12 +404,27 @@ class WsiDicomizer(WsiDicom):
 
         return created_files
 
-    @property
-    def _default_encoding(self) -> EncodingSettings | None:
-        """Return the default encoding of the source, or None if it has none."""
+    def _forced_encoding(
+        self,
+        encoding: (
+            Encoder
+            | EncodingSettings
+            | Transcoding
+            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+            | None
+        ),
+    ) -> (
+        Encoder
+        | EncodingSettings
+        | Transcoding
+        | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
+        | None
+    ):
+        """Return the encoding to save with to transcode every image, or the
+        given one if the source is not a `DicomizerSource`."""
         if isinstance(self._source, DicomizerSource):
-            return self._source.default_encoding
-        return None
+            return self._source.forced_encoding
+        return encoding
 
     @property
     def _prefer_regenerated_pyramid(self) -> bool:

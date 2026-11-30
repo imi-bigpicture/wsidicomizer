@@ -218,3 +218,62 @@ class TestEncodingByCriteria:
         with WsiDicom.open(output) as wsi:
             image_data = wsi.pyramids[0].levels[-1].default_instance.image_data
             assert image_data.transfer_syntax == expected
+
+    @pytest.mark.integrationtest
+    @pytest.mark.parametrize(
+        ["file_format", "file"],
+        [("svs", "CMU-1-JP2K-33005/CMU-1-JP2K-33005.svs")],
+        scope="module",
+    )
+    @pytest.mark.parametrize(
+        ["encoding", "expected"],
+        [
+            # a slide that no criteria match gets the default
+            (
+                {ImageCriteria(image_type=ImageType.LABEL): Jpeg2kSettings()},
+                JPEGBaseline8Bit,
+            ),
+            # criteria less precise than the bits are kept before the default
+            (
+                {ImageCriteria(samples_per_pixel=3): Jpeg2kSettings(levels=0)},
+                JPEG2000Lossless,
+            ),
+            ({ImageCriteria(): Jpeg2kSettings(levels=0)}, JPEG2000Lossless),
+            # the mode of a Transcoding is not used
+            (
+                {
+                    ImageCriteria(): Transcoding(
+                        JpegSettings(), TranscodingMode.WHEN_REQUIRED
+                    )
+                },
+                JPEGBaseline8Bit,
+            ),
+            (
+                Transcoding(JpegSettings(), TranscodingMode.WHEN_REQUIRED),
+                JPEGBaseline8Bit,
+            ),
+        ],
+    )
+    def test_forced_transcoding_transcodes_a_passed_through_slide(
+        self,
+        wsi_file: Path,
+        tmp_path: Path,
+        encoding: Transcoding | Mapping[ImageCriteria, Settings | Transcoding],
+        expected: UID,
+    ):
+        # Arrange
+        output = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            wsi_file,
+            output,
+            encoding=encoding,
+            force_transcoding=True,
+            include_levels=[-1],
+        )
+
+        # Assert
+        with WsiDicom.open(output) as wsi:
+            image_data = wsi.pyramids[0].levels[-1].default_instance.image_data
+            assert image_data.transfer_syntax == expected
