@@ -25,7 +25,7 @@ from upath import UPath
 from wsidicom.codec import Encoder
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Size, SizeMm
-from wsidicom.metadata import UidGenerator
+from wsidicom.metadata import ImageType, UidGenerator
 from wsidicom.metadata.wsi import WsiMetadata
 
 from wsidicomizer.config import get_settings
@@ -227,10 +227,11 @@ class OpenTileSource(DicomizerSource):
         return OpenTileAssociatedImageData(
             self._tiler.labels[0],
             self._encoders.for_pixel_format(
+                ImageType.LABEL,
                 PixelFormat.from_dtype(
                     self._tiler.labels[0].samples_per_pixel,
                     self._tiler.labels[0].np_dtype,
-                )
+                ),
             ),
             self._force_transcoding,
             image_coordinate_system=label_image_coordinate_system,
@@ -247,10 +248,11 @@ class OpenTileSource(DicomizerSource):
         return OpenTileAssociatedImageData(
             self._tiler.overviews[0],
             self._encoders.for_pixel_format(
+                ImageType.OVERVIEW,
                 PixelFormat.from_dtype(
                     self._tiler.overviews[0].samples_per_pixel,
                     self._tiler.overviews[0].np_dtype,
-                )
+                ),
             ),
             self._force_transcoding,
             image_coordinate_system=overview_image_coordinate_system,
@@ -265,10 +267,11 @@ class OpenTileSource(DicomizerSource):
             self.base_metadata.pyramid.image,
             self.metadata.pyramid.image,
             self._encoders.for_pixel_format(
+                ImageType.THUMBNAIL,
                 PixelFormat.from_dtype(
                     self._tiler.thumbnails[0].samples_per_pixel,
                     self._tiler.thumbnails[0].np_dtype,
-                )
+                ),
             ),
             self._volume_imaged_size,
             self._force_transcoding,

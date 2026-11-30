@@ -28,7 +28,7 @@ from upath import UPath
 from wsidicom.codec import Encoder
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.geometry import Point, Size
-from wsidicom.metadata import UidGenerator, WsiMetadata
+from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
 from wsidicomizer.image_data import (
@@ -177,7 +177,7 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             label_image,
             self._blank_color,
-            self._encoders.for_pillow_image(label_image),
+            self._encoders.for_pillow_image(ImageType.LABEL, label_image),
             image_coordinate_system=label_image_coordinate_system,
         )
 
@@ -195,24 +195,24 @@ class OpenSlideLikeSource(DicomizerSource):
         return PixelAssociatedImageData(
             overview_image,
             self._blank_color,
-            self._encoders.for_pillow_image(overview_image),
+            self._encoders.for_pillow_image(ImageType.OVERVIEW, overview_image),
             image_coordinate_system=overview_image_coordinate_system,
         )
 
     def _create_thumbnail_image_data(self) -> BaseDicomizerImageData | None:
-        label_image = self._get_associated_image(
+        thumbnail_image = self._get_associated_image(
             OpenSlideLikeAssociatedImageType.THUMBNAIL
         )
-        if label_image is None:
+        if thumbnail_image is None:
             return None
         return PixelThumbnailImageData(
-            label_image,
+            thumbnail_image,
             self._blank_color,
             self._base_level_offset,
             self._base_level_size,
             Size.from_tuple(self._level_dimensions[0]),
             self.metadata.pyramid.image,
-            self._encoders.for_pillow_image(label_image),
+            self._encoders.for_pillow_image(ImageType.THUMBNAIL, thumbnail_image),
         )
 
     def _get_associated_image(

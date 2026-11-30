@@ -21,6 +21,7 @@ import numpy as np
 from PIL.Image import Image
 from wsidicom.codec import Encoder, Jpeg2kSettings, JpegSettings
 from wsidicom.codec import Settings as EncodingSettings
+from wsidicom.metadata import ImageType
 
 
 @dataclass(frozen=True)
@@ -105,7 +106,9 @@ class EncoderSelector:
             )
         return encoder
 
-    def for_pixel_format(self, pixel_format: PixelFormat) -> Encoder:
+    def for_pixel_format(
+        self, image_type: ImageType, pixel_format: PixelFormat
+    ) -> Encoder:
         """Return the encoder for an image, such as a label, that can have another
         pixel format than the pyramid.
 
@@ -113,6 +116,18 @@ class EncoderSelector:
         encoder was supplied, uses the encoder of the pyramid. Else the supplied
         settings are adapted to the image, and the default for the image is used
         if there are none or they do not match it.
+
+        Parameters
+        ----------
+        image_type: ImageType
+            Type of the image.
+        pixel_format: PixelFormat
+            Pixel format of the image.
+
+        Returns
+        -------
+        Encoder
+            Encoder for the image.
         """
         if pixel_format == self._pyramid or isinstance(self._encoding, Encoder):
             return self.pyramid_encoder
@@ -122,13 +137,13 @@ class EncoderSelector:
                 return encoder
         return self._default_encoder(pixel_format)
 
-    def for_pillow_image(self, image: Image) -> Encoder:
+    def for_pillow_image(self, image_type: ImageType, image: Image) -> Encoder:
         """Return the encoder for an image, see `for_pixel_format()`. Images that
         are not grayscale or RGB(A) use the encoder of the pyramid."""
         pixel_format = PixelFormat.from_pillow_image(image)
         if pixel_format is None:
             return self.pyramid_encoder
-        return self.for_pixel_format(pixel_format)
+        return self.for_pixel_format(image_type, pixel_format)
 
     @property
     def default_settings(self) -> EncodingSettings:

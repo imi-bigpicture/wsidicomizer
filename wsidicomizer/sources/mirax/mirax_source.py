@@ -22,7 +22,7 @@ from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder
 from wsidicom.codec import Settings as EncodingSettings
-from wsidicom.metadata import UidGenerator, WsiMetadata
+from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
 from wsidicomizer.dicomizer_source import DicomizerSource, PyramidLevel
@@ -211,7 +211,7 @@ class MiraxSource(DicomizerSource):
         return PixelAssociatedImageData(
             image,
             self._mrxs.fill_color,
-            self._encoders.for_pillow_image(image),
+            self._encoders.for_pillow_image(ImageType.LABEL, image),
             image_coordinate_system=image_coordinate_system,
         )
 
@@ -227,7 +227,7 @@ class MiraxSource(DicomizerSource):
         return PixelAssociatedImageData(
             image,
             self._mrxs.fill_color,
-            self._encoders.for_pillow_image(image),
+            self._encoders.for_pillow_image(ImageType.OVERVIEW, image),
             image_coordinate_system=image_coordinate_system,
         )
 
@@ -244,5 +244,5 @@ class MiraxSource(DicomizerSource):
             self._mrxs.dimensions,
             self._mrxs.scan_dimensions,
             self.metadata.pyramid.image,
-            self._encoders.for_pillow_image(image),
+            self._encoders.for_pillow_image(ImageType.THUMBNAIL, image),
         )
