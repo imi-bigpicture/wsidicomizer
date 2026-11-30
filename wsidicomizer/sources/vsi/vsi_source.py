@@ -87,9 +87,9 @@ class VsiSource(DicomizerSource):
         filepath: UPath
             Path to the `.vsi` file.
         encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
-            Encoder to use. Only used for blank frames, as the pyramid is passed
-            through. If None, the source picks a default matching its pixel
-            format.
+            How to encode the images. The tiles are passed through, so it is not
+            used for them, but what it gives for the pyramid must match the slide.
+            If None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
             Ignored, as the tile size of the file is used.
         metadata: Optional[WsiMetadata] = None

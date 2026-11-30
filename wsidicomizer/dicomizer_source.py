@@ -110,13 +110,13 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         filepath: UPath
             Path to the file, on any filesystem.
         encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
-            How to encode the images: an encoder, encoder settings or a
-            `Transcoding` for every image, or a mapping from `ImageCriteria`
-            to any of those for the images they match. Pyramid is always
-            re-encoded using it. Bits and channels that settings do not give
-            are taken from the images. An encoder is used as it is. If None,
-            and for images that no criteria of a mapping match, the source
-            picks a default matching the pixel format.
+            How to encode the images that are encoded anew: an encoder, encoder
+            settings or a `Transcoding` for every image, or a mapping from
+            `ImageCriteria` to any of those for the images they match. Bits and
+            channels that settings do not give are taken from the images. An
+            encoder is used as it is. If None, and for images that no criteria of
+            a mapping match, the source picks a default matching the pixel
+            format.
         tile_size: Optional[int]
             Tile size to use. If None, the default tile size is used.
         metadata: Optional[WsiMetadata] = None

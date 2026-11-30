@@ -79,7 +79,7 @@ class MiraxSource(DicomizerSource):
         filepath: UPath
             Path to the .mrxs file. Must be on the local filesystem.
         encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
-            Encoder to use. The pyramid is always re-encoded using the encoder. If
+            How to encode the images. Pyramid is always re-encoded using it. If
             None, the source picks a default matching its pixel format.
         tile_size: int | None
             Tile size to use. If None, the default tile size is used.

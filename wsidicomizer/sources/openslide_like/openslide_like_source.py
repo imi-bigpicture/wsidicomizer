@@ -95,8 +95,8 @@ class OpenSlideLikeSource(DicomizerSource):
         base_metadata: OpenSlideLikeMetadata
             Base metadata for the file.
         encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
-            Encoder to use. Pyramid is always re-encoded using the encoder.
-            If None, the source picks a default matching its pixel format.
+            How to encode the images. Pyramid is always re-encoded using it. If
+            None, the source picks a default matching its pixel format.
         tile_size: Optional[int] = None,
             Tile size to use. If None, the default tile size is used.
         metadata: Optional[WsiMetadata] = None

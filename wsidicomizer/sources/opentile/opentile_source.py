@@ -73,8 +73,9 @@ class OpenTileSource(DicomizerSource):
         filepath: UPath
             Path to the file, on any filesystem.
         encoder: Encoder | EncodingSettings | Transcoding | Mapping | None
-            Encoder to use. Pyramid is always re-encoded using the encoder.
-            If None, the source picks a default matching its pixel format.
+            How to encode the images that can not be passed through, or all images
+            with `force_transcoding`. If None, the source picks a default matching
+            its pixel format.
         tile_size: int | None = None
             Preferred tile size to use, if not enforced by file. Falls back to
             `get_settings().default_tile_size` if `None`. Only has effect for NDPI
