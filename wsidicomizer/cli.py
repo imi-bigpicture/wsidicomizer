@@ -27,6 +27,7 @@ from wsidicom.codec.settings import (
     Jpeg2kSettings,
     JpegSettings,
     JpegXlSettings,
+    Settings,
     Subsampling,
 )
 from wsidicom.file import OffsetTableType
@@ -373,37 +374,11 @@ def main(
         raise click.UsageError("--optimize is only for --format jpeg.")
 
     # Create encoding settings, or leave the source to pick one matching the slide
-    if encoding_format is None:
-        encoding_settings = None
-    elif encoding_format == CliEncodingsOptions.JPEG:
-        subsampling_enum = (
-            Subsampling.from_string(subsampling)
-            if subsampling is not None
-            else Subsampling.R422
-        )
-        encoding_settings = JpegSettings(
-            quality=int(quality) if quality is not None else 80,
-            subsampling=subsampling_enum,
-            optimize=optimize,
-        )
-    # A jpeg2000 level is a signal-to-noise ratio in dB, so a fractional value is
-    # meaningful and is passed through rather than truncated. wsidicom <=0.35.0
-    # types `levels` as `Sequence[int]`, narrower than the floats the encoders
-    # take; drop the ignores once the requirement is raised past that.
-    elif encoding_format == CliEncodingsOptions.JPEG2000:
-        encoding_settings = Jpeg2kSettings(
-            levels=[quality if quality is not None else 80]
-        )
-    elif encoding_format == CliEncodingsOptions.HTJPEG2000:
-        encoding_settings = HTJpeg2000Settings(
-            levels=[quality if quality is not None else 80]
-        )
-    elif encoding_format == CliEncodingsOptions.JPEGXL:
-        encoding_settings = JpegXlSettings(
-            level=int(quality) if quality is not None else 90
-        )
-    else:
-        raise ValueError(f"Unsupported encoding format {encoding_format}")
+    encoding_settings = (
+        None
+        if encoding_format is None
+        else _create_encoding_settings(encoding_format, quality, subsampling, optimize)
+    )
 
     WsiDicomizer.convert(
         filepath=input_path,
@@ -429,6 +404,56 @@ def main(
         file_options=loaded_file_options,
         output_file_options=loaded_output_file_options,
     )
+
+
+def _create_encoding_settings(
+    encoding_format: CliEncodingsOptions,
+    quality: float | None = None,
+    subsampling: str | None = None,
+    optimize: bool = False,
+) -> Settings:
+    """Create encoding settings for a format. Bits and channels are not set, so
+    that they are taken from the images.
+
+    Parameters
+    ----------
+    encoding_format: CliEncodingsOptions
+        Format to create settings for.
+    quality: float | None = None
+        Quality to encode with, whose meaning depends on the format. If None, the
+        default of the cli for the format.
+    subsampling: str | None = None
+        Subsampling to use for jpeg. If None, 422.
+    optimize: bool = False
+        If to optimize the Huffman tables of jpeg.
+
+    Returns
+    -------
+    Settings
+        Settings for the format.
+    """
+    if encoding_format == CliEncodingsOptions.JPEG:
+        subsampling_enum = (
+            Subsampling.from_string(subsampling)
+            if subsampling is not None
+            else Subsampling.R422
+        )
+        return JpegSettings(
+            quality=int(quality) if quality is not None else 80,
+            subsampling=subsampling_enum,
+            optimize=optimize,
+        )
+    # A jpeg2000 level is a signal-to-noise ratio in dB, so a fractional value is
+    # meaningful and is passed through rather than truncated. wsidicom <=0.35.0
+    # types `levels` as `Sequence[int]`, narrower than the floats the encoders
+    # take; drop the ignores once the requirement is raised past that.
+    if encoding_format == CliEncodingsOptions.JPEG2000:
+        return Jpeg2kSettings(levels=[quality if quality is not None else 80])
+    if encoding_format == CliEncodingsOptions.HTJPEG2000:
+        return HTJpeg2000Settings(levels=[quality if quality is not None else 80])
+    if encoding_format == CliEncodingsOptions.JPEGXL:
+        return JpegXlSettings(level=int(quality) if quality is not None else 90)
+    raise ValueError(f"Unsupported encoding format {encoding_format}")
 
 
 def _load_file_options(options: str | None, hint: str) -> dict[str, Any] | None:
