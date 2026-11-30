@@ -211,8 +211,6 @@ class PixelImageData(BaseDicomizerImageData):
             encoder's photometric interpretation is used.
         """
         super().__init__(encoder)
-        if blank_color is None:
-            blank_color = self._get_blank_color(encoder.photometric_interpretation)
         self._blank_color = blank_color
 
     @property
@@ -237,6 +235,10 @@ class PixelImageData(BaseDicomizerImageData):
 
     @property
     def blank_color(self) -> int | tuple[int, int, int]:
+        """Return the given background color, or else the default for the pixel
+        format."""
+        if self._blank_color is None:
+            return super().blank_color
         return self._blank_color
 
     @property

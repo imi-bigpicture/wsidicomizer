@@ -22,8 +22,10 @@ from wsidicom.geometry import SizeMm
 from wsidicom.metadata import Image as ImageMetadata
 from wsidicom.metadata import Pyramid
 
+from wsidicomizer import WsiDicomizer
 from wsidicomizer.metadata import WsiDicomizerMetadata
 from wsidicomizer.sources.tiffslide import TiffSlideSource
+from wsidicomizer.wsidicomizer import SourceIdentifier
 
 
 @pytest.fixture
@@ -77,6 +79,31 @@ class TestTiffSlideSource:
         assert image_data.samples_per_pixel == expected_samples
         assert image_data.photometric_interpretation == expected_photometric
         source.close()
+
+    @pytest.mark.parametrize(["dtype", "white"], [(np.uint8, 255), (np.uint16, 65535)])
+    def test_blank_color_is_white_in_the_depth_of_the_slide(
+        self, tmp_path: Path, dtype: type, white: int
+    ):
+        # Arrange
+        path = tmp_path / "image.tiff"
+        tifffile.imwrite(
+            path,
+            np.zeros((512, 512, 3), dtype),
+            tile=(256, 256),
+            photometric="rgb",
+            resolution=(20000, 20000),
+            resolutionunit="CENTIMETER",
+        )
+
+        # Act
+        with WsiDicomizer.open(
+            path, preferred_source=SourceIdentifier.TIFFSLIDE
+        ) as wsi:
+            image_data = wsi.pyramid.base_level.default_instance.image_data
+            blank_color = image_data.blank_color
+
+        # Assert
+        assert blank_color == (white, white, white)
 
     def test_supports_local_path(self, slide: Path):
         # Act
