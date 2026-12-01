@@ -154,6 +154,47 @@ class TestEncodingByCriteria:
             assert self.format_of(label) == (JPEGBaseline8Bit, 8)
 
     @pytest.mark.parametrize(
+        ["mode", "expected"],
+        [
+            ("L", (JPEGBaseline8Bit, 8)),
+            ("I;16", (JPEG2000, 16)),
+        ],
+    )
+    def test_grayscale_label_is_converted_with_one_sample_per_pixel(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        mode: str,
+        expected: tuple[UID, int],
+    ):
+        # Arrange
+        label = Image.new(mode, (64, 64), 128)
+        monkeypatch.setattr(
+            TiffSlideSource,
+            "_get_associated_image",
+            lambda source, image_type: (
+                label if image_type == OpenSlideLikeAssociatedImageType.LABEL else None
+            ),
+        )
+        slide = self.write_slide(tmp_path, np.uint8)
+        output = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(
+            slide,
+            output,
+            preferred_source=SourceIdentifier.TIFFSLIDE,
+        )
+
+        # Assert
+        with WsiDicom.open(output) as wsi:
+            assert wsi.labels is not None
+            label_data = wsi.labels[0].default_instance.image_data
+            assert self.format_of(label_data) == expected
+            assert label_data.samples_per_pixel == 1
+            assert label_data.photometric_interpretation == "MONOCHROME2"
+
+    @pytest.mark.parametrize(
         ["encoding", "message"],
         [
             ({ImageCriteria(): JpegSettings()}, "does not match the slide"),

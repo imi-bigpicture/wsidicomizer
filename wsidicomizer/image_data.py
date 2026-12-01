@@ -189,10 +189,9 @@ class PixelImageData(BaseDicomizerImageData):
     Subclasses that can read a region more efficiently than wsidicom assembles
     it from tiles override ``get_decoded_region``.
 
-    Every tile is encoded with the encoder, so the transfer syntax and
-    photometric interpretation come from it. The defaults are one focal plane,
-    one optical path and three samples per pixel; sources with other layouts
-    override them.
+    Every tile is encoded with the encoder, so the transfer syntax, photometric
+    interpretation and samples per pixel come from it. The defaults are one
+    focal plane and one optical path; sources with other layouts override them.
     """
 
     def __init__(
@@ -223,7 +222,7 @@ class PixelImageData(BaseDicomizerImageData):
 
     @property
     def samples_per_pixel(self) -> int:
-        return 3
+        return self.encoder.samples_per_pixel
 
     @property
     def focal_planes(self) -> list[float]:
