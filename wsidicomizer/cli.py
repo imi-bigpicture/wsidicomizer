@@ -150,8 +150,8 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
     default=None,
     help=(
         "Add missing dyadic levels up to the single tile level, or not. Default: "
-        "add them if the format prefers a regenerated pyramid (MIRAX, iSyntax, "
-        "CZI) and no --levels are given."
+        "add them if the format prefers a regenerated pyramid (MIRAX, Trestle, "
+        "Ventana, iSyntax, CZI)."
     ),
 )
 @click.option(
@@ -161,7 +161,7 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
         "Read only the base level from the source and re-derive every other "
         "written level by downsampling from it, or keep the levels stored in "
         "the file. Default: regenerate if the format prefers it (MIRAX, "
-        "iSyntax, CZI) and no --levels are given."
+        "Trestle, Ventana, iSyntax, CZI)."
     ),
 )
 @click.option(

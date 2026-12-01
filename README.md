@@ -35,7 +35,7 @@ The `bioformats` extra by default enables lossy support for the [BSD-licensed Bi
 
 The `isyntax` extra enables lossy single-thread support for isynax files.
 
-For czi, isyntax, mrxs, Trestle and Ventana only the base level is read from the file. The lower-resolution levels are instead created from the base level, which `convert()` does by default. `WsiDicomizer.open()` gives the base level only. Trestle and Ventana bif tiles overlap their neighbours; tiles opentile can not serve as a plain grid are composed into non-overlapping tiles and encoded anew.
+For czi, isyntax, mrxs, Trestle and Ventana only the base level is read from the file. The lower-resolution levels are instead created from the base level, which `convert()` and `save()` do by default. `WsiDicomizer.open()` gives the base level only. Trestle and Ventana bif tiles overlap their neighbours; tiles opentile can not serve as a plain grid are composed into non-overlapping tiles and encoded anew.
 
 ## Installation
 

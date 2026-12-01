@@ -1256,6 +1256,7 @@ def convert_wsi(
         preferred_source=source,
         # Fixtures describe the levels stored in the file; the default (follow
         # the source's prefer_regenerated_pyramid) is tested separately.
+        add_missing_levels=None if convert_levels is None else False,
         regenerate_pyramid=False,
     )
     return tempdir

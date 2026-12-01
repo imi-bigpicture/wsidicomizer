@@ -44,7 +44,8 @@ class FakeWsi:
     [
         (True, None, None, True),
         (False, None, None, False),
-        (True, None, [0, 1], False),
+        (True, None, [3], True),
+        (False, None, [3], False),
         (True, False, None, False),
         (False, True, None, True),
     ],

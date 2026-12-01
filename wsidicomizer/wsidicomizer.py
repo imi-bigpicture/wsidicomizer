@@ -254,15 +254,13 @@ class WsiDicomizer(WsiDicom):
             generate UIDs for created instances.
         add_missing_levels: bool | None = None
             If to add missing dyadic levels up to the single tile level. If None,
-            follows the source's `prefer_regenerated_pyramid` when `include_levels`
-            is not given, so a source that stores only its base level (MIRAX) gets
-            a pyramid built from it; with `include_levels`, no levels are added.
+            follows the source's `prefer_regenerated_pyramid`, so that a source
+            that stores only its base level (MIRAX) gets a pyramid built from it.
+            `include_levels` then selects among the added levels too.
         regenerate_pyramid: bool | None = None
             If True, only the base level is read from the source and every
             other written level is re-derived by downsampling from the base.
-            When set, the base level must be among the selected `include_levels`.
-            If None, follows the source's `prefer_regenerated_pyramid` when
-            `include_levels` is not given, and otherwise keeps the stored levels.
+            If None, follows the source's `prefer_regenerated_pyramid`.
         include_levels: Optional[Sequence[int]] = None
             Optional list indices (in present levels) to include, e.g. [0, 1]
             includes the two lowest levels. Negative indices can be used,
@@ -434,28 +432,23 @@ class WsiDicomizer(WsiDicom):
         ----------
         add_missing_levels: bool | None = None
             If to add missing dyadic levels up to the single tile level. If None,
-            follows the source's `prefer_regenerated_pyramid` when `include_levels`
-            is not given, so a source that stores only its base level (MIRAX) gets
-            a pyramid built from it; with `include_levels`, no levels are added.
+            follows the source's `prefer_regenerated_pyramid`, so that a source
+            that stores only its base level (MIRAX) gets a pyramid built from it.
+            `include_levels` then selects among the added levels too.
         regenerate_pyramid: bool | None = None
             If True, only the base level is read from the source and every
             other written level is re-derived by downsampling from the base.
-            When set, the base level must be among the selected `include_levels`.
-            If None, follows the source's `prefer_regenerated_pyramid` when
-            `include_levels` is not given, and otherwise keeps the stored levels.
+            If None, follows the source's `prefer_regenerated_pyramid`.
 
         Returns
         ----------
         dict[UPath, WsiFile]
             The created files, by path, in the order they were written.
         """
-        prefer_regenerated_pyramid = (
-            include_levels is None and self._prefer_regenerated_pyramid
-        )
         if add_missing_levels is None:
-            add_missing_levels = prefer_regenerated_pyramid
+            add_missing_levels = self._prefer_regenerated_pyramid
         if regenerate_pyramid is None:
-            regenerate_pyramid = prefer_regenerated_pyramid
+            regenerate_pyramid = self._prefer_regenerated_pyramid
         return super().save(
             output_path,
             uid_generator=uid_generator,
