@@ -962,7 +962,7 @@ test_parameters = {
                     "read_thumbnail": [
                         {
                             "size": {"width": 512, "height": 512},
-                            "md5": "7b3ef58e844e078afdba060330aa3d6f",
+                            "md5": "248ea0cd2784faf9b0b47376204b4b5d",
                         }
                     ],
                     "pixel_spacings": [

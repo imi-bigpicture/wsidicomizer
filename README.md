@@ -422,7 +422,9 @@ Due to the need to start a JVM, the `bioformats` module is not imported when usi
 ```python
 from wsidicomizer import SourceIdentifier, WsiDicomizer
 
-with WsiDicomizer("input file", preferred_source=SourceIdentifier.BIOFORMASTS) as wsi:
+with WsiDicomizer.open(
+    "input file", preferred_source=SourceIdentifier.BIOFORMATS
+) as wsi:
     ...
 ```
 

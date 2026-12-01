@@ -142,7 +142,8 @@ def _print_versions(ctx: click.Context, _param: click.Parameter, value: bool):
     multiple=True,
     help=(
         "Pyramid levels to include, if not all. E.g. 0 1 for base and "
-        "first pyramid layer. Can be specified multiple times."
+        "first pyramid layer. If missing levels are added, they are counted "
+        "too. Can be specified multiple times."
     ),
 )
 @click.option(
