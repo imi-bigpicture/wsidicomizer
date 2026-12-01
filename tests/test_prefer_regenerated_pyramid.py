@@ -12,15 +12,43 @@
 #    See the License for the specific language governing permissions and
 #    limitations under the License.
 
-"""Tests that saving and converting follow a source's preference for
-regenerating the pyramid unless the caller decides."""
+"""Tests that converting passes the pyramid options on to the save, which
+follows the source's preference unless the caller decides."""
 
+from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
+import tifffile
 from wsidicom import WsiDicom
 
 from wsidicomizer import WsiDicomizer
+from wsidicomizer.sources import TiffSlideSource
+
+
+class RegeneratingSource(TiffSlideSource):
+    """A source that prefers a regenerated pyramid."""
+
+    @property
+    def prefer_regenerated_pyramid(self) -> bool:
+        return True
+
+
+@pytest.fixture
+def base_only_slide(tmp_path: Path) -> Path:
+    """A 1024 pixels wide slide storing only its base level."""
+    path = tmp_path / "base_only.tiff"
+    tifffile.imwrite(
+        path,
+        np.full((1024, 1024, 3), 128, np.uint8),
+        tile=(256, 256),
+        photometric="rgb",
+        compression="jpeg",
+        resolution=(40000, 40000),
+        resolutionunit="CENTIMETER",
+    )
+    return path
 
 
 class FakeWsi:
@@ -38,53 +66,16 @@ class FakeWsi:
         return {}
 
 
-@pytest.mark.parametrize("option", ["add_missing_levels", "regenerate_pyramid"])
-@pytest.mark.parametrize(
-    ["prefer", "value", "include_levels", "expected"],
-    [
-        (True, None, None, True),
-        (False, None, None, False),
-        (True, None, [0, 1], False),
-        (True, False, None, False),
-        (False, True, None, True),
-    ],
-)
-def test_save_follows_source_preference(
-    monkeypatch: pytest.MonkeyPatch,
-    option: str,
-    prefer: bool,
-    value: bool | None,
-    include_levels: list[int] | None,
-    expected: bool,
-):
-    # Arrange
-    saved: dict[str, Any] = {}
-
-    def save(self: WsiDicom, output_path: str, **kwargs: Any):
-        saved.update(kwargs)
-        return {}
-
-    monkeypatch.setattr(WsiDicom, "save", save)
-    monkeypatch.setattr(
-        WsiDicomizer, "_prefer_regenerated_pyramid", property(lambda self: prefer)
-    )
-    wsi = WsiDicomizer.__new__(WsiDicomizer)
-    options: dict[str, Any] = {option: value}
-
-    # Act
-    wsi.save("output", include_levels=include_levels, **options)
-
-    # Assert
-    assert saved[option] is expected
-
-
 @pytest.mark.parametrize("value", [None, True, False])
 def test_convert_passes_pyramid_options_to_save(
     monkeypatch: pytest.MonkeyPatch, value: bool | None
 ):
     # Arrange
     wsi = FakeWsi()
-    monkeypatch.setattr(WsiDicomizer, "open", classmethod(lambda cls, *a, **k: wsi))
+    monkeypatch.setattr(
+        WsiDicomizer, "_create_source", classmethod(lambda cls, *a, **k: None)
+    )
+    monkeypatch.setattr(WsiDicomizer, "_open_wsi", staticmethod(lambda *a, **k: wsi))
 
     # Act
     WsiDicomizer.convert(
@@ -94,3 +85,37 @@ def test_convert_passes_pyramid_options_to_save(
     # Assert
     assert wsi.save_kwargs["add_missing_levels"] is value
     assert wsi.save_kwargs["regenerate_pyramid"] is value
+
+
+@pytest.mark.unittest
+@pytest.mark.parametrize(
+    ["include_levels", "expected_widths"],
+    [
+        (None, [1024, 512, 256]),
+        ([2], [256]),
+        ([-1], [256]),
+        ([0, 2], [1024, 256]),
+    ],
+)
+def test_convert_follows_source_preference_for_listed_levels(
+    base_only_slide: Path,
+    tmp_path: Path,
+    include_levels: list[int] | None,
+    expected_widths: list[int],
+):
+    # Arrange
+    output = tmp_path / "output"
+
+    # Act
+    WsiDicomizer.convert(
+        base_only_slide,
+        output,
+        tile_size=256,
+        include_levels=include_levels,
+        preferred_source=RegeneratingSource,
+    )
+
+    # Assert
+    with WsiDicom.open(output) as wsi:
+        widths = [level.size.width for level in wsi.pyramids[0]]
+    assert widths == expected_widths

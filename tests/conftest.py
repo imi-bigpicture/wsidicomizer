@@ -962,7 +962,7 @@ test_parameters = {
                     "read_thumbnail": [
                         {
                             "size": {"width": 512, "height": 512},
-                            "md5": "7b3ef58e844e078afdba060330aa3d6f",
+                            "md5": "248ea0cd2784faf9b0b47376204b4b5d",
                         }
                     ],
                     "pixel_spacings": [
@@ -1256,6 +1256,7 @@ def convert_wsi(
         preferred_source=source,
         # Fixtures describe the levels stored in the file; the default (follow
         # the source's prefer_regenerated_pyramid) is tested separately.
+        add_missing_levels=None if convert_levels is None else False,
         regenerate_pyramid=False,
     )
     return tempdir

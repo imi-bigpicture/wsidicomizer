@@ -72,11 +72,11 @@ class SourceIdentifier(Enum):
     BIOFORMATS = "bioformats"
 
 
-class WsiDicomizer(WsiDicom):
-    """Interface for Dicomizing files."""
+class WsiDicomizer:
+    """Opens and converts WSI files of other formats than DICOM."""
 
     @classmethod
-    def open(  # pyright: ignore[reportIncompatibleMethodOverride]
+    def open(
         cls,
         filepath: str | Path | UPath,
         metadata: WsiMetadata | None = None,
@@ -98,7 +98,7 @@ class WsiDicomizer(WsiDicom):
         *,
         settings: Settings | None = None,
         **source_args,
-    ) -> "WsiDicomizer":
+    ) -> WsiDicom:
         """Open data in file in filepath as WsiDicom.
 
         Parameters
@@ -144,8 +144,8 @@ class WsiDicomizer(WsiDicom):
 
         Returns
         ----------
-        WsiDicomizer
-            WsiDicomizer object of file.
+        WsiDicom
+            WsiDicom of the file.
 
         Raises
         ------
@@ -156,41 +156,22 @@ class WsiDicomizer(WsiDicom):
             uid_generator = CallableUidGenerator()
         elif not isinstance(uid_generator, UidGenerator):
             uid_generator = CallableUidGenerator(uid_generator)
-        filepath = as_upath(filepath, file_options)
-        candidates = cls._select_sources(filepath, preferred_source, file_options)
-
-        refusal: SourceNotSupportedError | None = None
         with use_settings(settings):
-            for candidate in candidates:
-                try:
-                    source = candidate(
-                        filepath,
-                        encoding,
-                        tile_size,
-                        metadata,
-                        default_metadata,
-                        include_confidential,
-                        metadata_post_processor,
-                        uid_generator=uid_generator,
-                        file_options=file_options,
-                        metadata_pre_processor=metadata_pre_processor,
-                        **source_args,
-                    )
-                except SourceNotSupportedError as error:
-                    logger.info(
-                        "%s does not read %s: %s", candidate.__name__, filepath, error
-                    )
-                    refusal = error
-                    continue
-                try:
-                    return cls(source, True, settings=settings)
-                except BaseException:
-                    # The source is only owned once the WsiDicomizer exists, so a
-                    # source that is refused while building it (e.g. several
-                    # pyramids) must be closed here or its files stay open.
-                    source.close()
-                    raise
-        raise SourceNotSupportedError(f"{filepath} is not supported") from refusal
+            source = cls._create_source(
+                filepath=filepath,
+                metadata=metadata,
+                default_metadata=default_metadata,
+                tile_size=tile_size,
+                include_confidential=include_confidential,
+                metadata_post_processor=metadata_post_processor,
+                metadata_pre_processor=metadata_pre_processor,
+                encoding=encoding,
+                preferred_source=preferred_source,
+                uid_generator=uid_generator,
+                file_options=file_options,
+                **source_args,
+            )
+            return cls._open_wsi(source, settings)
 
     @classmethod
     def convert(
@@ -254,19 +235,18 @@ class WsiDicomizer(WsiDicom):
             generate UIDs for created instances.
         add_missing_levels: bool | None = None
             If to add missing dyadic levels up to the single tile level. If None,
-            follows the source's `prefer_regenerated_pyramid` when `include_levels`
-            is not given, so a source that stores only its base level (MIRAX) gets
-            a pyramid built from it; with `include_levels`, no levels are added.
+            follows the source's `prefer_regenerated_pyramid`, so that a source
+            that stores only its base level (MIRAX) gets a pyramid built from it.
+            `include_levels` then selects among the added levels too.
         regenerate_pyramid: bool | None = None
             If True, only the base level is read from the source and every
             other written level is re-derived by downsampling from the base.
-            When set, the base level must be among the selected `include_levels`.
-            If None, follows the source's `prefer_regenerated_pyramid` when
-            `include_levels` is not given, and otherwise keeps the stored levels.
+            If None, follows the source's `prefer_regenerated_pyramid`.
         include_levels: Optional[Sequence[int]] = None
-            Optional list indices (in present levels) to include, e.g. [0, 1]
+            Optional list of indices of the levels to include, e.g. [0, 1]
             includes the two lowest levels. Negative indices can be used,
-            e.g. [-1, -2] includes the two highest levels.
+            e.g. [-1, -2] includes the two highest levels. If missing levels are
+            added, the indices count them too.
         include_label: bool = True
             Include label(s), default true.
         include_overview: bool = True
@@ -350,137 +330,61 @@ class WsiDicomizer(WsiDicom):
             uid_generator = CallableUidGenerator(uid_generator)
         if output_file_options is None:
             output_file_options = file_options
-        with (
-            use_settings(settings),
-            cls.open(
-                filepath,
-                metadata,
-                default_metadata,
-                tile_size,
-                include_confidential,
-                metadata_post_processor,
-                metadata_pre_processor,
-                encoding,
-                preferred_source,
-                uid_generator,
-                file_options,
-                settings=settings,
+        with use_settings(settings):
+            source = cls._create_source(
+                filepath=filepath,
+                metadata=metadata,
+                default_metadata=default_metadata,
+                tile_size=tile_size,
+                include_confidential=include_confidential,
+                metadata_post_processor=metadata_post_processor,
+                metadata_pre_processor=metadata_pre_processor,
+                encoding=encoding,
+                preferred_source=preferred_source,
+                uid_generator=uid_generator,
+                file_options=file_options,
                 **source_args,
-            ) as wsi,
-        ):
-            if force_transcoding:
-                encoding = wsi._forced_encoding(encoding)
-            created_files = wsi.save(
-                output_path,
-                uid_generator,
-                workers,
-                chunk_size,
-                offset_table,
-                include_levels=include_levels,
-                include_labels=include_label,
-                include_overviews=include_overview,
-                include_thumbnails=include_thumbnail,
-                add_missing_levels=add_missing_levels,
-                regenerate_pyramid=regenerate_pyramid,
-                label=label,
-                transcoding=encoding,
-                transcoding_mode=(
-                    TranscodingMode.ALWAYS
-                    if force_transcoding
-                    else TranscodingMode.WHEN_REQUIRED
-                ),
-                instance_split=instance_split,
-                concatenation=concatenation,
-                file_options=output_file_options,
             )
+            with cls._open_wsi(source, settings) as wsi:
+                if force_transcoding:
+                    encoding = source.forced_encoding
+                created_files = wsi.save(
+                    output_path,
+                    uid_generator,
+                    workers,
+                    chunk_size,
+                    offset_table,
+                    include_levels=include_levels,
+                    include_labels=include_label,
+                    include_overviews=include_overview,
+                    include_thumbnails=include_thumbnail,
+                    add_missing_levels=add_missing_levels,
+                    regenerate_pyramid=regenerate_pyramid,
+                    label=label,
+                    transcoding=encoding,
+                    transcoding_mode=(
+                        TranscodingMode.ALWAYS
+                        if force_transcoding
+                        else TranscodingMode.WHEN_REQUIRED
+                    ),
+                    instance_split=instance_split,
+                    concatenation=concatenation,
+                    file_options=output_file_options,
+                )
 
         return created_files
 
-    def save(
-        self,
-        output_path: str | Path | UPath,
-        uid_generator: Callable[[], UID] | UidGenerator | None = None,
-        workers: int | None = None,
-        chunk_size: int | None = None,
-        offset_table: Union["str", OffsetTableType] | None = None,
-        include_pyramids: Sequence[int] | None = None,
-        include_levels: Sequence[int] | None = None,
-        include_labels: bool = True,
-        include_overviews: bool = True,
-        include_thumbnails: bool = True,
-        add_missing_levels: bool | None = None,
-        regenerate_pyramid: bool | None = None,
-        label: Image | str | Path | UPath | None = None,
-        transcoding: (
-            Encoder
-            | EncodingSettings
-            | Transcoding
-            | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
-            | None
-        ) = None,
-        transcoding_mode: TranscodingMode = TranscodingMode.MATCH,
-        file_options: dict[str, Any] | None = None,
-        metadata: WsiMetadata | None = None,
-        replace_metadata: bool = True,
-        instance_split: InstanceSplit = InstanceSplit.NONE,
-        concatenation: ConcatenationByFrames | ConcatenationByBytes | None = None,
-    ) -> dict[UPath, WsiFile]:
-        """Save as DICOM files in path, with the pyramid the source prefers.
-
-        As `WsiDicom.save()`, which describes the other parameters, except for
-        the defaults of the following.
-
-        Parameters
-        ----------
-        add_missing_levels: bool | None = None
-            If to add missing dyadic levels up to the single tile level. If None,
-            follows the source's `prefer_regenerated_pyramid` when `include_levels`
-            is not given, so a source that stores only its base level (MIRAX) gets
-            a pyramid built from it; with `include_levels`, no levels are added.
-        regenerate_pyramid: bool | None = None
-            If True, only the base level is read from the source and every
-            other written level is re-derived by downsampling from the base.
-            When set, the base level must be among the selected `include_levels`.
-            If None, follows the source's `prefer_regenerated_pyramid` when
-            `include_levels` is not given, and otherwise keeps the stored levels.
-
-        Returns
-        ----------
-        dict[UPath, WsiFile]
-            The created files, by path, in the order they were written.
-        """
-        prefer_regenerated_pyramid = (
-            include_levels is None and self._prefer_regenerated_pyramid
-        )
-        if add_missing_levels is None:
-            add_missing_levels = prefer_regenerated_pyramid
-        if regenerate_pyramid is None:
-            regenerate_pyramid = prefer_regenerated_pyramid
-        return super().save(
-            output_path,
-            uid_generator=uid_generator,
-            workers=workers,
-            chunk_size=chunk_size,
-            offset_table=offset_table,
-            include_pyramids=include_pyramids,
-            include_levels=include_levels,
-            include_labels=include_labels,
-            include_overviews=include_overviews,
-            include_thumbnails=include_thumbnails,
-            add_missing_levels=add_missing_levels,
-            regenerate_pyramid=regenerate_pyramid,
-            label=label,
-            transcoding=transcoding,
-            transcoding_mode=transcoding_mode,
-            file_options=file_options,
-            metadata=metadata,
-            replace_metadata=replace_metadata,
-            instance_split=instance_split,
-            concatenation=concatenation,
-        )
-
-    def _forced_encoding(
-        self,
+    @classmethod
+    def _create_source(
+        cls,
+        *,
+        filepath: str | Path | UPath,
+        metadata: WsiMetadata | None,
+        default_metadata: WsiMetadata | None,
+        tile_size: int | None,
+        include_confidential: bool,
+        metadata_post_processor: Dataset | MetadataPostProcessor | None,
+        metadata_pre_processor: MetadataPreProcessor | None,
         encoding: (
             Encoder
             | EncodingSettings
@@ -488,27 +392,98 @@ class WsiDicomizer(WsiDicom):
             | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
             | None
         ),
-    ) -> (
-        Encoder
-        | EncodingSettings
-        | Transcoding
-        | Mapping[ImageCriteria, Encoder | EncodingSettings | Transcoding]
-        | None
-    ):
-        """Return the encoding to save with to transcode every image, or the
-        given one if the source is not a `DicomizerSource`."""
-        if isinstance(self._source, DicomizerSource):
-            return self._source.forced_encoding
-        return encoding
+        preferred_source: type[DicomizerSource] | SourceIdentifier | None,
+        uid_generator: UidGenerator,
+        file_options: dict[str, Any] | None,
+        **source_args: Any,
+    ) -> DicomizerSource:
+        """Create the first source that reads the file.
 
-    @property
-    def _prefer_regenerated_pyramid(self) -> bool:
-        """Return True if the source prefers its pyramid to be re-derived from the
-        base level on conversion."""
-        return (
-            isinstance(self._source, DicomizerSource)
-            and self._source.prefer_regenerated_pyramid
-        )
+        Parameters
+        ----------
+        filepath: str | Path | UPath
+            Path to the file.
+        metadata: WsiMetadata | None
+            Metadata that overloads that of the file.
+        default_metadata: WsiMetadata | None
+            Metadata used as default values.
+        tile_size: int | None
+            Output tile size.
+        include_confidential: bool
+            Include confidential metadata.
+        metadata_post_processor: Dataset | MetadataPostProcessor | None
+            Post processing of the metadata.
+        metadata_pre_processor: MetadataPreProcessor | None
+            Pre processing of the metadata read from the file.
+        encoding: Encoder | EncodingSettings | Transcoding | Mapping | None
+            How to encode images that are encoded anew.
+        preferred_source: type[DicomizerSource] | SourceIdentifier | None
+            Source to use instead of those of the file's format.
+        uid_generator: UidGenerator
+            Generator used to populate UIDs on the metadata.
+        file_options: dict[str, Any] | None
+            Options forwarded to the fsspec filesystem.
+        **source_args: Any
+            Keyword arguments to pass to the source.
+
+        Returns
+        -------
+        DicomizerSource
+            The created source.
+
+        Raises
+        ------
+        SourceNotSupportedError
+            If no source reads the file.
+        """
+        filepath = as_upath(filepath, file_options)
+        refusal: SourceNotSupportedError | None = None
+        for candidate in cls._select_sources(filepath, preferred_source, file_options):
+            try:
+                return candidate(
+                    filepath,
+                    encoding,
+                    tile_size,
+                    metadata,
+                    default_metadata,
+                    include_confidential,
+                    metadata_post_processor,
+                    uid_generator=uid_generator,
+                    file_options=file_options,
+                    metadata_pre_processor=metadata_pre_processor,
+                    **source_args,
+                )
+            except SourceNotSupportedError as error:
+                logger.info(
+                    "%s does not read %s: %s", candidate.__name__, filepath, error
+                )
+                refusal = error
+        raise SourceNotSupportedError(f"{filepath} is not supported") from refusal
+
+    @staticmethod
+    def _open_wsi(source: DicomizerSource, settings: Settings | None) -> WsiDicom:
+        """Open a WsiDicom that owns the source.
+
+        Parameters
+        ----------
+        source: DicomizerSource
+            Source of the WsiDicom. Closed if opening fails.
+        settings: Settings | None
+            Settings to use for the WsiDicom.
+
+        Returns
+        -------
+        WsiDicom
+            WsiDicom of the source.
+        """
+        try:
+            return WsiDicom(source, True, settings=settings)
+        except BaseException:
+            # The source is only owned once the WsiDicom exists, so a source that
+            # is refused while building it (e.g. several pyramids) must be closed
+            # here or its files stay open.
+            source.close()
+            raise
 
     @staticmethod
     def _select_sources(
