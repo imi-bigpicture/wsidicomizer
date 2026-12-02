@@ -18,6 +18,7 @@
 structural config (data files, level layout) and descriptive metadata.
 """
 
+import re
 from configparser import RawConfigParser, SectionProxy
 from dataclasses import dataclass
 from datetime import datetime
@@ -41,6 +42,8 @@ class Channel:
 
 class Slidedat:
     """Parsed Slidedat.ini for one slide, with typed accessors."""
+
+    _VERSION_COMMA = re.compile(r"(?<=\d),(?=\d)")
 
     def __init__(self, data_folder: Path):
         """Parse the Slidedat.ini in a slide's data folder.
@@ -186,25 +189,18 @@ class Slidedat:
 
     @property
     def software_versions(self) -> list[str] | None:
-        """Scanner software version, or None. SCANNER_SOFTWARE_VERSION lives in the
-        scan-data layer section, whose name varies, so scan every section."""
-        for section in self._ini.sections():
-            version = self._ini[section].get("SCANNER_SOFTWARE_VERSION")
-            if version:
-                # INI storage has comma, but SliceViewer display them as dot
-                return [version.replace(",", ".")]
-        return None
+        """Scanner software version, or None. The INI separates the parts with
+        commas, which are returned as dots, as SliceViewer shows them."""
+        version = self._any_section_value("SCANNER_SOFTWARE_VERSION")
+        if version is None:
+            return None
+        return [self._VERSION_COMMA.sub(".", version)]
 
     @property
     def scanner_hardware_version(self) -> str | None:
         """Scanner model (SCANNER_HARDWARE_VERSION), or None; absent on older
         Pannoramic slides."""
-        for section in self._ini.sections():
-            version = self._ini[section].get("SCANNER_HARDWARE_VERSION")
-            if version:
-                return version
-        return None
-
+        return self._any_section_value("SCANNER_HARDWARE_VERSION")
 
     @property
     def scanner_hardware_id(self) -> str | None:
@@ -236,6 +232,15 @@ class Slidedat:
 
     def _level0_section(self) -> SectionProxy:
         return self._ini[self._ini["HIERARCHICAL"]["HIER_0_VAL_0_SECTION"]]
+
+    def _any_section_value(self, key: str) -> str | None:
+        """The first non-empty value of a key in any section, or None. For keys in
+        the scan-data layer section, whose name varies."""
+        for section in self._ini.sections():
+            value = self._ini[section].get(key)
+            if value:
+                return value
+        return None
 
     def _general_value(self, key: str) -> str | None:
         """A [GENERAL] value, or None if absent or empty."""
