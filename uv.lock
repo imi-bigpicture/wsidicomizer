@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -780,7 +780,7 @@ wheels = [
 
 [[package]]
 name = "opentile"
-version = "0.27.0"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -795,9 +795,9 @@ dependencies = [
     { name = "tifffile" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/43/bf/66b66b8fd091cf45dfad33ecdc6588aba9665817c589ef16de6355348d92/opentile-0.27.0.tar.gz", hash = "sha256:63771ddaaf10d928d88524064b1e245c14677194f49f91ae42410279b042ab45", size = 652773, upload-time = "2026-11-19T11:15:17.895Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/df/36/06da5efc23c418ca6de722d200473b8d7a1e6aa9b5b7a00c03022e4284da/opentile-0.28.0.tar.gz", hash = "sha256:f690fb6e6d77e8f0fb08ef1b16bb6a3bd8f3e77f0bf215ec6c42690e579ed8e1", size = 665009, upload-time = "2026-12-02T11:43:06.776Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/59/fc/23e5cbee8b4b89cf7cc0e96025e576793d728c74e8d9d5c15190aa8041a8/opentile-0.27.0-py3-none-any.whl", hash = "sha256:d7dc97f9e8c8ec62f7b94ef8e7ea39eb6dd1efdf2dfd22952a5019e0c830c5a0", size = 148421, upload-time = "2026-11-19T11:15:16.386Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/4e/387b8c8f3cc0f61d3fba3d94b4dc1b2bbdddb6902a3a329815f75ec70d1c/opentile-0.28.0-py3-none-any.whl", hash = "sha256:a40312afccdf9751aa1af5b8bc30939e2c380791dcf82a6abc3a685069ce374a", size = 153252, upload-time = "2026-12-02T11:43:05.619Z" },
 ]
 
 [[package]]
@@ -1666,7 +1666,7 @@ wheels = [
 
 [[package]]
 name = "wsidicom"
-version = "0.37.0"
+version = "0.38.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -1678,9 +1678,9 @@ dependencies = [
     { name = "pydicom" },
     { name = "universal-pathlib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ab/67/911ac121cceb9170f84b719dd8145116b58dddd04b5334d666283c7204b8/wsidicom-0.37.0.tar.gz", hash = "sha256:bc1692a2cbaf28bfc088185906bab241141f2e15e2509ddbb7e9282865edfb61", size = 567637, upload-time = "2026-11-20T16:48:16.154Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/db/ebeaaf009daf60c8a7f5490f437f09f6aa8809ff38c77e21833a25a21b16/wsidicom-0.38.0.tar.gz", hash = "sha256:483c35c3bced67e278580d94b33e016d260a4a50f62904e1d461e47a226d93df", size = 587678, upload-time = "2026-12-02T11:52:07.981Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/a3/1407cf14c76b20f1e8efbce4993526bfd04e83da115f1420aeba7e1fde30/wsidicom-0.37.0-py3-none-any.whl", hash = "sha256:5d00d370813060d3ab218f7bf3da7159f4911301674dafe9736447911dc4e0e8", size = 384306, upload-time = "2026-11-20T16:48:14.587Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/df/d7010cbf5bd229bb398f2f51b921c7a2b8857322753c773cbec2d39877c2/wsidicom-0.38.0-py3-none-any.whl", hash = "sha256:360c3522f30dce5c0fe0f0a08fbd12f18cbd6c25bcfa476dc0257e81b01f5e37", size = 395702, upload-time = "2026-12-02T11:52:06.939Z" },
 ]
 
 [package.optional-dependencies]
@@ -1706,7 +1706,7 @@ wheels = [
 
 [[package]]
 name = "wsidicomizer"
-version = "0.32.0"
+version = "0.33.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
@@ -1775,7 +1775,7 @@ requires-dist = [
     { name = "opencv-python-headless", marker = "extra == 'opencv'", specifier = ">=4.5.0" },
     { name = "openslide-bin", marker = "extra == 'openslide'", specifier = ">=4.0.1,<5.0.0" },
     { name = "openslide-python", marker = "extra == 'openslide'", specifier = ">=1.4.6,<2.0.0" },
-    { name = "opentile", specifier = ">=0.27.0,<0.28.0" },
+    { name = "opentile", specifier = ">=0.28.0,<0.29.0" },
     { name = "pydicom", specifier = ">=3.0.0" },
     { name = "pyisyntax", marker = "extra == 'isyntax'", specifier = ">=0.1.2,<0.2.0" },
     { name = "pyjpegls", marker = "extra == 'pyjpegls'", specifier = ">=1.2.0,<2.0.0" },
@@ -1784,8 +1784,8 @@ requires-dist = [
     { name = "scyjava", marker = "extra == 'bioformats'", specifier = ">=1.8.1,<2.0.0" },
     { name = "tiffslide", specifier = ">=4.0.0,<5.0.0" },
     { name = "universal-pathlib", specifier = ">=0.3.0,<1.0.0" },
-    { name = "wsidicom", specifier = ">=0.37.0,<0.38.0" },
-    { name = "wsidicom", extras = ["kernels"], marker = "extra == 'kernels'", specifier = ">=0.37.0,<0.38.0" },
+    { name = "wsidicom", specifier = ">=0.38.0,<0.39.0" },
+    { name = "wsidicom", extras = ["kernels"], marker = "extra == 'kernels'", specifier = ">=0.38.0,<0.39.0" },
 ]
 provides-extras = ["openslide", "bioformats", "isyntax", "imagecodecs", "pylibjpeg-rle", "pyjpegls", "pylibjpeg-openjpeg", "opencv", "kernels"]
 
