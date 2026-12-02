@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The cli failed to convert grayscale slides, as it always gave a color encoding.
 - `clear_cache()` and `resize_cache()` of a slide opened with `WsiDicomizer.open()` raised `AttributeError`.
 - `force_transcoding=True` without an `encoding` copied the tiles. They are now encoded with the default encoding of the source, adapted to each image.
+- The MIRAX reader finds the scanner hardware version where the slide stores it, and writes the scanner software version with dots instead of commas.
 
 ## [0.32.0] - 2026-11-20
 
