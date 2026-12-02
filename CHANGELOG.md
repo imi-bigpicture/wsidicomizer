@@ -10,31 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `max_decoded_frame_cache_size` setting, 512 MiB by default: sources that need a larger decoded frame cache than the wsidicom `decoded_frame_cache_size` setting may use up to this size.
-- `encoding` of `WsiDicomizer.open()` and `convert()` also takes a `Transcoding`, and a mapping from `ImageCriteria` to encoders, encoder settings or `Transcoding`, to encode images differently by type, samples per pixel and bits. With `force_transcoding=True` every image is transcoded: the mode a `Transcoding` states is not used, and images that no criteria match get the default for their pixel format.
+- `encoding` of `WsiDicomizer.open()` and `convert()` also takes a `Transcoding`, and a mapping from `ImageCriteria` to encoders, encoder settings or `Transcoding`, to encode images differently by type, samples per pixel and bits. With `force_transcoding=True` every image is transcoded, and images that no criteria match get the default for their pixel format.
 - `--format` of the cli also takes JSON, as text or as the path to a file, to encode images differently by type, color or grayscale and bits, for instance `[{"format": "jpeg"}, {"bits": 16, "format": "jpeg2000"}]`.
 
 ### Changed
 
 - `WsiDicomizer` is no longer a subclass of `WsiDicom`: `WsiDicomizer.open()` returns a `WsiDicom`, which replaces `WsiDicomizer` as the type of an opened slide.
 - `convert()` and the cli follow the source's pyramid preference also when levels are listed, so that for MIRAX, level `-1` is the smallest generated level.
-- The Olympus VSI reader takes the acquisition datetime from metadata tag 14, read as Unix seconds in UTC and written as a timezone-aware datetime. On the slides compared it matches the `Creation Time` shown by OlyVIA. It was previously taken from the TIFF `DateTime` tag, which has no timezone. The TIFF tag is used if tag 14 is absent.
-- Requires czifile 2026.11.12, which decodes JPEG XR with imagecodecs' JPEG XR codec instead of the Windows Imaging Component. The Windows Imaging Component decodes one block at a time however many threads read from it.
-- The czi source keeps decoded blocks in the decoded frame cache of the source, sized in bytes, instead of a cache of its own. The cache has the size of the wsidicom `decoded_frame_cache_size` setting, or is enlarged to hold the blocks of two neighbouring rows of tiles, up to `max_decoded_frame_cache_size`. The `czi_block_cache_size` setting is removed.
-- Decoded stored tiles of MIRAX slides, and of Trestle and Ventana slides whose overlapping tiles are composed, are kept in the decoded frame cache of the source instead of caches of their own, and a tile that several threads ask for at once is decoded by one of them. `MiraxReader` no longer caches decoded tiles, and its `tile_cache` argument is removed.
-- The cli no longer defaults `--format` to `jpeg`. Without `--format`, `--quality`, `--subsampling` and `--optimize`, no encoding is given and the source picks one matching the pixel format of the slide, as `convert()` does. Any of `--quality`, `--subsampling` or `--optimize` selects jpeg.
-- Bits and channels that the settings given as `encoding` or with the `--format` options of the cli do not give are taken from the images, so that for instance `--format jpeg2000` encodes a 16-bit grayscale slide as such. Sources accept settings as well as an `Encoder`.
+- The Olympus VSI reader takes the acquisition datetime from metadata tag 14, as a timezone-aware datetime in UTC, instead of from the TIFF `DateTime` tag, which has no timezone. The TIFF tag is used if tag 14 is absent.
+- Requires czifile 2026.11.12.
+- The czi source, and the MIRAX, Trestle and Ventana sources that compose overlapping tiles, keep decoded tiles in the decoded frame cache of the source. The `czi_block_cache_size` setting and the `tile_cache` argument of `MiraxReader` are removed.
+- The cli no longer defaults `--format` to `jpeg`: without `--format`, `--quality`, `--subsampling` and `--optimize`, the source picks an encoding matching the pixel format of the slide, as `convert()` does. Any of `--quality`, `--subsampling` or `--optimize` selects jpeg, and the default `--subsampling` is `422` instead of `420`.
+- Settings given as `encoding` or with the `--format` options of the cli take the bits and channels they do not give from the images, so that for instance `--format jpeg2000` encodes a 16-bit grayscale slide as such. A color slide deeper than 8 bits is encoded with its bits, by default as JPEG 2000, where it was previously encoded as 8-bit JPEG holding only the low byte of each sample.
 - Labels, overviews and thumbnails that are encoded anew get an encoder for their own pixel format, unless an `Encoder` is given as `encoding`.
-- iSyntax label and overview images take samples per pixel and photometric interpretation from the header of their JPEG frame. A frame that is not baseline 8-bit JPEG is transcoded. JPEG with YCbCr components is described as `YBR_FULL_422` whatever its subsampling, also for the tiles of Olympus VSI slides, which were `YBR_FULL` without subsampling.
-- A color slide deeper than 8 bits is encoded with its bits, by default as JPEG 2000. It was previously encoded as 8-bit JPEG holding only the low byte of each sample, unless an `encoding` was given.
-- The cli default for `--subsampling` is `422` instead of `420`, the subsampling of the default encoding of the sources.
 - An `Encoder`, or settings with bits or channels given, that do not match the slide in color or grayscale or in bits raise `ValueError` when the slide is opened, also if the tiles of the slide would be copied without using them.
+- iSyntax label and overview images are described by the header of their JPEG frame, and a frame that is not baseline 8-bit JPEG is transcoded. JPEG with YCbCr components is stated as `YBR_FULL_422` whatever its subsampling, which changes the unsubsampled tiles of Olympus VSI slides from `YBR_FULL`.
 
 ### Fixed
 
-- Converting a grayscale slide with a grayscale label or thumbnail raised `ValueError`, as the image was stated to have three samples per pixel.
-- The `--subsampling` option of the cli failed for every value, as the choices were the names of the `Subsampling` members, such as `r422`, which could not be read as a subsampling. The choices are now `444`, `422`, `420`, `411` and `440`.
-- `clear_cache()` and `resize_cache()` of a slide opened with `WsiDicomizer.open()` raised `AttributeError`, as `DicomizerSource` did not create the decoded frame cache of the wsidicom `Source`.
+- Converting a grayscale slide with a grayscale label or thumbnail raised `ValueError`.
+- The `--subsampling` option of the cli failed for every value. The choices are now `444`, `422`, `420`, `411` and `440`.
 - The cli failed to convert grayscale slides, as it always gave a color encoding.
+- `clear_cache()` and `resize_cache()` of a slide opened with `WsiDicomizer.open()` raised `AttributeError`.
 - `force_transcoding=True` without an `encoding` copied the tiles. They are now encoded with the default encoding of the source, adapted to each image.
 
 ## [0.32.0] - 2026-11-20
