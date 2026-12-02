@@ -17,6 +17,7 @@
 from functools import cached_property
 
 import numpy as np
+from opentile.jpeg import Jpeg, JpegProcess
 from pydicom.uid import UID, JPEGBaseline8Bit
 from wsidicom.codec import Encoder
 from wsidicom.codec.decoder import ImageCodecsDecoder
@@ -254,26 +255,31 @@ class ISyntaxAssociatedImageImageData(PixelImageData):
             raise ValueError("image_type must be LABEL or OVERVIEW")
         super().__init__(encoder)
         self._frame = frame
-        self._force_transcoding = force_transcoding
-        if self._force_transcoding:
-            self._transfer_syntax = self._encoder.transfer_syntax
-        else:
-            self._transfer_syntax = JPEGBaseline8Bit
+        self._frame_info = Jpeg.info(frame)
+        # The frame is passed through if it is baseline 8 bit JPEG, otherwise it
+        # is transcoded.
+        self._pass_through = (
+            self._frame_info.process == JpegProcess.BASELINE
+            and self._frame_info.bit_depth == 8
+            and not force_transcoding
+        )
         self._image_metadata = image_metadata
         self._image_type = image_type
-        self._decoder = ImageCodecsDecoder(JPEGBaseline8Bit, "YBR_FULL_422")
+        self._decoder = ImageCodecsDecoder(
+            JPEGBaseline8Bit, self._frame_info.photometric_interpretation
+        )
 
     @property
     def transfer_syntax(self) -> UID:
-        if self._force_transcoding:
-            return self._encoder.transfer_syntax
-        return JPEGBaseline8Bit
+        if self._pass_through:
+            return JPEGBaseline8Bit
+        return self.encoder.transfer_syntax
 
     @property
     def photometric_interpretation(self) -> str:
-        if self._force_transcoding:
-            return self.encoder.photometric_interpretation
-        return "YBR_FULL_422"
+        if self._pass_through:
+            return self._frame_info.photometric_interpretation
+        return self.encoder.photometric_interpretation
 
     @cached_property
     def _decoded(self) -> np.ndarray:
@@ -302,7 +308,9 @@ class ISyntaxAssociatedImageImageData(PixelImageData):
 
     @property
     def samples_per_pixel(self) -> int:
-        return 3
+        if self._pass_through:
+            return self._frame_info.components
+        return self.encoder.samples_per_pixel
 
     @property
     def focal_planes(self) -> list[float]:
@@ -330,9 +338,9 @@ class ISyntaxAssociatedImageImageData(PixelImageData):
 
     def get_encoded_tile(self, tile: Point, z: float, path: str) -> bytes:
         self._check_z_and_path(z, path)
-        if self._force_transcoding:
-            return self.encoder.encode(self._decoded)
-        return self._frame
+        if self._pass_through:
+            return self._frame
+        return self.encoder.encode(self._decoded)
 
     def get_decoded_tile(
         self,

@@ -17,10 +17,15 @@ from typing import Any
 
 import pytest
 from isyntax import ISyntax
+from pydicom.uid import JPEG2000
+from wsidicom.codec import Jpeg2kSettings
+from wsidicom.instance import ImageCriteria
+from wsidicom.metadata import ImageType
 
 from tests.conftest import test_parameters
 from wsidicomizer.extras.isyntax import ISyntaxSource
 from wsidicomizer.extras.isyntax.isyntax_metadata import ISyntaxMetadata
+from wsidicomizer.wsidicomizer import SourceIdentifier, WsiDicomizer
 
 
 @pytest.fixture
@@ -72,3 +77,20 @@ class TestIsyntaxSource:
 
         # Assert
         assert supported is False
+
+    @pytest.mark.integrationtest
+    def test_transcoded_label_is_encoded_by_the_criteria_of_labels(self, slide: Path):
+        # Arrange
+        encoding = {ImageCriteria(image_type=ImageType.LABEL): Jpeg2kSettings()}
+
+        # Act
+        with WsiDicomizer.open(
+            slide,
+            encoding=encoding,
+            preferred_source=SourceIdentifier.ISYNTAX,
+            force_transcoding=True,
+        ) as wsi:
+            # Assert
+            assert wsi.labels is not None
+            label = wsi.labels[0].default_instance.image_data
+            assert label.transfer_syntax == JPEG2000

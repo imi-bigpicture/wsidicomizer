@@ -101,19 +101,11 @@ class TileFormat:
                 f"Only baseline 8 bit JPEG tiles are supported in {ets}, got "
                 f"{info.process} at {info.bit_depth} bits."
             )
-        if info.components == 1:
-            photometric_interpretation = "MONOCHROME2"
-        elif info.rgb_signalled:
-            photometric_interpretation = "RGB"
-        elif info.subsampling == (1, 1):
-            photometric_interpretation = "YBR_FULL"
-        else:
-            photometric_interpretation = "YBR_FULL_422"
         return cls(
             JPEGBaseline8Bit,
             info.components,
             info.bit_depth,
-            photometric_interpretation,
+            info.photometric_interpretation,
         )
 
     def blank_encoder(self) -> Encoder:
