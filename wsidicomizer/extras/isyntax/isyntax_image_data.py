@@ -92,10 +92,6 @@ class ISyntaxLevelImageData(PixelImageData):
         return self.encoder.photometric_interpretation
 
     @property
-    def samples_per_pixel(self) -> int:
-        return self.encoder.samples_per_pixel
-
-    @property
     def focal_planes(self) -> list[float]:
         return [0.0]
 
