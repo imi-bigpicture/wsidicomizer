@@ -18,11 +18,13 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from opentile.jpeg import Jpeg
 from pydicom import Dataset
 from upath import UPath
 from wsidicom.codec import Encoder, Transcoding
 from wsidicom.codec import Settings as EncodingSettings
 from wsidicom.instance import ImageCriteria
+from wsidicom.metadata import Image as ImageMetadata
 from wsidicom.metadata import ImageType, UidGenerator, WsiMetadata
 from wsidicom.paths import as_local_path
 
@@ -156,23 +158,35 @@ class ISyntaxSource(DicomizerSource):
         label = self._slide.read_label_image_jpeg()
         if label is None:
             return None
-        return ISyntaxAssociatedImageImageData(
-            label.tobytes(),
-            self._encoder,
-            ImageType.LABEL,
-            self.metadata.label.image,
-            self._force_transcoding,
+        return self._create_associated_image_data(
+            label.tobytes(), ImageType.LABEL, self.metadata.label.image
         )
 
     def _create_overview_image_data(self) -> BaseDicomizerImageData | None:
         overview = self._slide.read_macro_image_jpeg()
         if overview is None:
             return None
-        return ISyntaxAssociatedImageImageData(
+        return self._create_associated_image_data(
             overview.tobytes(),
-            self._encoder,
             ImageType.OVERVIEW,
             self.metadata.overview.image if self.metadata.overview else None,
+        )
+
+    def _create_associated_image_data(
+        self,
+        frame: bytes,
+        image_type: ImageType,
+        image_metadata: ImageMetadata | None,
+    ) -> ISyntaxAssociatedImageImageData:
+        """Create image data of a label or overview image, with the encoder for
+        the pixel format of its JPEG frame."""
+        info = Jpeg.info(frame)
+        pixel_format = PixelFormat(info.components, info.bit_depth)
+        return ISyntaxAssociatedImageImageData(
+            frame,
+            self._encoders.for_pixel_format(image_type, pixel_format),
+            image_type,
+            image_metadata,
             self._force_transcoding,
         )
 
@@ -184,5 +198,5 @@ class ISyntaxSource(DicomizerSource):
 
     @property
     def _pixel_format(self) -> PixelFormat:
-        # iSyntax is 8-bit RGB.
+        # The iSyntax pyramid is 8-bit RGB.
         return PixelFormat(3, 8)
