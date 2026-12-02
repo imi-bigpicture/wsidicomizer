@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Converting a grayscale slide with a grayscale label or thumbnail raised `ValueError`, as the image was stated to have three samples per pixel.
 - The `--subsampling` option of the cli failed for every value, as the choices were the names of the `Subsampling` members, such as `r422`, which could not be read as a subsampling. The choices are now `444`, `422`, `420`, `411` and `440`.
 - `clear_cache()` and `resize_cache()` of a slide opened with `WsiDicomizer.open()` raised `AttributeError`, as `DicomizerSource` did not create the decoded frame cache of the wsidicom `Source`.
 - The cli failed to convert grayscale slides, as it always gave a color encoding.

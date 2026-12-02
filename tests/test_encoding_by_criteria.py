@@ -53,6 +53,31 @@ class TestEncodingByCriteria:
         return path
 
     @staticmethod
+    def write_aperio_slide(folder: Path, dtype: type) -> Path:
+        """Write a grayscale svs with a thumbnail and a label of the same type."""
+        path = folder.joinpath("slide.svs")
+        with tifffile.TiffWriter(path) as tiff:
+            tiff.write(
+                np.zeros((512, 512), dtype),
+                tile=(256, 256),
+                photometric="minisblack",
+                description="Aperio Image Library v1\r\n512x512 |AppMag = 20|MPP = 0.5",
+                metadata=None,
+            )
+            # The thumbnail is the second page and the label the one of
+            # subfile type 1.
+            tiff.write(
+                np.zeros((64, 64), dtype), photometric="minisblack", metadata=None
+            )
+            tiff.write(
+                np.full((64, 64), 128, dtype),
+                photometric="minisblack",
+                subfiletype=1,
+                metadata=None,
+            )
+        return path
+
+    @staticmethod
     def add_color_label(monkeypatch: pytest.MonkeyPatch) -> None:
         """Have the tiffslide source give an RGB label, as a tiff holds none."""
         label = Image.new("RGB", (64, 64), (200, 30, 30))
@@ -152,6 +177,36 @@ class TestEncodingByCriteria:
             label = wsi.labels[0].default_instance.image_data
             assert self.format_of(volume) == (JPEG2000, 16)
             assert self.format_of(label) == (JPEGBaseline8Bit, 8)
+
+    @pytest.mark.parametrize(
+        ["dtype", "expected"],
+        [
+            (np.uint8, (JPEGBaseline8Bit, 8)),
+            (np.uint16, (JPEG2000, 16)),
+        ],
+    )
+    def test_grayscale_associated_images_are_converted_with_one_sample_per_pixel(
+        self, tmp_path: Path, dtype: type, expected: tuple[UID, int]
+    ):
+        # Arrange
+        slide = self.write_aperio_slide(tmp_path, dtype)
+        output = tmp_path.joinpath("output")
+
+        # Act
+        WsiDicomizer.convert(slide, output, preferred_source=SourceIdentifier.TIFFSLIDE)
+
+        # Assert
+        with WsiDicom.open(output) as wsi:
+            assert wsi.labels is not None
+            thumbnails = wsi.pyramids[0].thumbnails
+            assert thumbnails is not None
+            for image_data in (
+                wsi.labels[0].default_instance.image_data,
+                thumbnails.groups[0].default_instance.image_data,
+            ):
+                assert self.format_of(image_data) == expected
+                assert image_data.samples_per_pixel == 1
+                assert image_data.photometric_interpretation == "MONOCHROME2"
 
     @pytest.mark.parametrize(
         ["encoding", "message"],
