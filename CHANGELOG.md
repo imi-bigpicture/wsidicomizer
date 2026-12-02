@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-02
+
 ### Added
 
 - `max_decoded_frame_cache_size` setting, 512 MiB by default: sources that need a larger decoded frame cache than the wsidicom `decoded_frame_cache_size` setting may use up to this size.
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `WsiDicomizer` is no longer a subclass of `WsiDicom`: `WsiDicomizer.open()` returns a `WsiDicom`, which replaces `WsiDicomizer` as the type of an opened slide.
 - `convert()` and the cli follow the source's pyramid preference also when levels are listed, so that for MIRAX, level `-1` is the smallest generated level.
 - The Olympus VSI reader takes the acquisition datetime from metadata tag 14, as a timezone-aware datetime in UTC, instead of from the TIFF `DateTime` tag, which has no timezone. The TIFF tag is used if tag 14 is absent.
+- Requires wsidicom 0.38 and opentile 0.28.
 - Requires czifile 2026.11.12.
 - The czi source, and the MIRAX, Trestle and Ventana sources that compose overlapping tiles, keep decoded tiles in the decoded frame cache of the source. The `czi_block_cache_size` setting and the `tile_cache` argument of `MiraxReader` are removed.
 - The cli no longer defaults `--format` to `jpeg`: without `--format`, `--quality`, `--subsampling` and `--optimize`, the source picks an encoding matching the pixel format of the slide, as `convert()` does. Any of `--quality`, `--subsampling` or `--optimize` selects jpeg, and the default `--subsampling` is `422` instead of `420`.
@@ -620,7 +623,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release of wsidicomizer
 
-[Unreleased]: https://github.com/imi-bigpicture/wsidicomizer/compare/v0.32.0..HEAD
+[Unreleased]: https://github.com/imi-bigpicture/wsidicomizer/compare/v0.33.0..HEAD
+[0.33.0]: https://github.com/imi-bigpicture/wsidicomizer/compare/v0.32.0..v0.33.0
 [0.32.0]: https://github.com/imi-bigpicture/wsidicomizer/compare/v0.31.0..v0.32.0
 [0.31.0]: https://github.com/imi-bigpicture/wsidicomizer/compare/v0.30.0..v0.31.0
 [0.30.0]: https://github.com/imi-bigpicture/wsidicomizer/compare/v0.29.0..v0.30.0
