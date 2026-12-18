@@ -220,7 +220,7 @@ class CziImageData(BaseDicomizerImageData):
         try:
             with CziFile(filepath):
                 return "czi"
-        except ValueError:
+        except (ValueError, OSError):
             return None
 
     def _get_tile(self, tile_point: Point, z: float, path: str) -> np.ndarray:

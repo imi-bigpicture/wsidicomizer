@@ -39,6 +39,7 @@ from wsidicom.metadata.schema.json.wsi import WsiMetadataJsonSchema
 from wsidicom.metadata.wsi import WsiMetadata
 from wsidicom.options import TranscodingMode
 
+from wsidicomizer.errors import SourceNotSupportedError
 from wsidicomizer.wsidicomizer import SourceIdentifier, WsiDicomizer
 
 
@@ -408,30 +409,33 @@ def main(
             )
         )
 
-    WsiDicomizer.convert(
-        filepath=input_path,
-        output_path=output_path,
-        metadata=loaded_metadata,
-        default_metadata=loaded_default_metadata,
-        tile_size=tile_size,
-        add_missing_levels=add_missing_levels,
-        regenerate_pyramid=regenerate_pyramid,
-        include_levels=include_levels,
-        include_label=not no_label,
-        include_overview=not no_overview,
-        include_confidential=not no_confidential,
-        workers=workers,
-        chunk_size=chunk_size,
-        encoding=encoding,
-        force_transcoding=force_transcoding,
-        offset_table=offset_table,
-        instance_split=instance_split,
-        concatenation=concatenation,
-        label=label,
-        preferred_source=source,
-        file_options=loaded_file_options,
-        output_file_options=loaded_output_file_options,
-    )
+    try:
+        WsiDicomizer.convert(
+            filepath=input_path,
+            output_path=output_path,
+            metadata=loaded_metadata,
+            default_metadata=loaded_default_metadata,
+            tile_size=tile_size,
+            add_missing_levels=add_missing_levels,
+            regenerate_pyramid=regenerate_pyramid,
+            include_levels=include_levels,
+            include_label=not no_label,
+            include_overview=not no_overview,
+            include_confidential=not no_confidential,
+            workers=workers,
+            chunk_size=chunk_size,
+            encoding=encoding,
+            force_transcoding=force_transcoding,
+            offset_table=offset_table,
+            instance_split=instance_split,
+            concatenation=concatenation,
+            label=label,
+            preferred_source=source,
+            file_options=loaded_file_options,
+            output_file_options=loaded_output_file_options,
+        )
+    except SourceNotSupportedError as error:
+        raise click.ClickException(str(error)) from error
 
 
 def _create_encoding_settings(
