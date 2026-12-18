@@ -113,3 +113,12 @@ class TestSourceSelection:
         # Act / Assert
         with pytest.raises(SourceNotSupportedError):
             WsiDicomizer.open(path)
+
+    def test_directory_is_not_supported(self, tmp_path: Path):
+        # Arrange
+        folder = tmp_path / "slide-folder"
+        folder.mkdir()
+
+        # Act / Assert
+        with pytest.raises(SourceNotSupportedError):
+            WsiDicomizer.open(folder)
