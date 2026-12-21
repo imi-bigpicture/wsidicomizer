@@ -435,7 +435,10 @@ def main(
             output_file_options=loaded_output_file_options,
         )
     except SourceNotSupportedError as error:
-        raise click.ClickException(str(error)) from error
+        message = str(error)
+        if error.__cause__:
+            message = f"{message}: {error.__cause__}"
+        raise click.ClickException(message) from error
 
 
 def _create_encoding_settings(

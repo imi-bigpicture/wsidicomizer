@@ -122,3 +122,11 @@ class TestSourceSelection:
         # Act / Assert
         with pytest.raises(SourceNotSupportedError):
             WsiDicomizer.open(folder)
+
+    def test_missing_file_still_raises_file_not_found(self, tmp_path: Path):
+        # Arrange
+        missing = tmp_path / "missing.czi"
+
+        # Act / Assert
+        with pytest.raises(FileNotFoundError):
+            WsiDicomizer.open(missing)
