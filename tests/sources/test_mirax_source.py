@@ -28,6 +28,7 @@ from wsidicomizer.sources.mirax.mirax_image_data import (
     MiraxLevelImageData,
 )
 from wsidicomizer.sources.mirax.reader import MiraxReader
+from wsidicomizer.sources.mirax.reader.index import BlobLocation
 
 
 @pytest.fixture
@@ -241,6 +242,45 @@ class TestMiraxSource:
         assert encoded is image_data._get_blank_encoded_frame(
             image_data.tile_size, fill
         )
+
+    def test_undecodable_fluorescence_tile_is_replaced_by_no_signal(
+        self, fluorescence_source: MiraxSource, monkeypatch: pytest.MonkeyPatch
+    ):
+        # Arrange - the stored bytes of one tile are damaged
+        image_data = fluorescence_source._create_level_image_data(0)
+        assert isinstance(image_data, MiraxFluorescenceLevelImageData)
+        reader = image_data._mrxs
+        placements = reader.overlap.placements
+        damaged = list(placements)[len(placements) // 2]
+        damaged_location = reader._index.tiles[damaged]
+        read = MiraxReader._read
+
+        def read_damaged(self: MiraxReader, location: BlobLocation) -> bytes:
+            data = read(self, location)
+            return bytes(len(data)) if location == damaged_location else data
+
+        monkeypatch.setattr(MiraxReader, "_read", read_damaged)
+        placement = placements[damaged][0]
+        # the middle of the tile, which no other tile overlaps
+        region = Region(
+            Point(
+                int(placement.position.x) + placement.source.size.width // 2,
+                int(placement.position.y) + placement.source.size.height // 2,
+            ),
+            Size(8, 8),
+        )
+
+        # Act
+        channels = [
+            image_data.get_decoded_region(region, 0.0, path)
+            for path in image_data.optical_paths
+        ]
+
+        # Assert - not the fill of the slide, which is mid-gray
+        assert all(
+            image_data._channel_fill(path) > 0 for path in image_data.optical_paths
+        )
+        assert all((channel == 0).all() for channel in channels)
 
     def test_png_fluorescence_channels(self, png_fluorescence_mirax_path: Path):
         # Arrange

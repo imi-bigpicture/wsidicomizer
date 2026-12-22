@@ -423,7 +423,8 @@ class ComposedLevelImageData(PixelLevelImageData):
         unreadable_policy: UnreadableTilePolicy
             What to do with a stored tile that is unreadable: the errors
             `_decode_tile` raises for one, and when to give up. An unreadable tile
-            is replaced by the background. A policy with no errors replaces none.
+            is replaced by `_replacement_fill`. A policy with no errors replaces
+            none.
         """
         super().__init__(
             Size(overlap.image_size.width, overlap.image_size.height),
@@ -548,9 +549,15 @@ class ComposedLevelImageData(PixelLevelImageData):
             lambda _: self._decode_or_replace_tile(grid_position),
         )
 
+    @property
+    def _replacement_fill(self) -> np.ndarray:
+        """The pixel an unreadable tile is filled with: a (samples,) array of the
+        tiles' dtype. The background, if not overridden."""
+        return self._fill
+
     def _decode_or_replace_tile(self, grid_position: OpenTilePoint) -> np.ndarray:
-        """Decode the stored tile at a grid position, or the background in its
-        place if the tile is unreadable.
+        """Decode the stored tile at a grid position, or return a filled tile in
+        its place if the tile is unreadable.
 
         Parameters
         ----------
@@ -560,8 +567,8 @@ class ComposedLevelImageData(PixelLevelImageData):
         Returns
         -------
         np.ndarray
-            The decoded tile, or if it is unreadable, background covering what is
-            placed of it.
+            The decoded tile, or if it is unreadable, `_replacement_fill` covering
+            what is placed of it.
 
         Raises
         ------
@@ -575,11 +582,8 @@ class ComposedLevelImageData(PixelLevelImageData):
                 grid_position, error, self._is_surrounded_by_background(grid_position)
             )
         extent = self._overlap_index.extent(grid_position)
-        return np.full(
-            (extent.height, extent.width, len(self._fill)),
-            self._fill,
-            dtype=self._fill.dtype,
-        )
+        fill = self._replacement_fill
+        return np.full((extent.height, extent.width, len(fill)), fill, dtype=fill.dtype)
 
     def _is_surrounded_by_background(self, grid_position: OpenTilePoint) -> bool:
         """Check if a stored tile probably was background, from its neighbours.

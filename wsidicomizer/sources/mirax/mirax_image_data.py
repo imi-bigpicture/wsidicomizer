@@ -203,6 +203,12 @@ class MiraxFluorescenceLevelImageData(ComposedLevelImageData):
     def _decode_tile(self, grid_position: OpenTilePoint) -> np.ndarray:
         return self._mrxs.decode_tile(grid_position)
 
+    @property
+    def _replacement_fill(self) -> np.ndarray:
+        """No signal in any channel. The fill of the slide can be brighter than the
+        background of a channel, and would look like signal in place of a tile."""
+        return np.zeros_like(self._fill)
+
     def _band(self, path: str) -> int:
         """The band of the packed tiles a channel is stored in.
 
