@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening a directory as input reports that the source is not supported instead of a CZI `IsADirectoryError` traceback.
+
 ## [0.33.0] - 2026-12-02
 
 ### Added
