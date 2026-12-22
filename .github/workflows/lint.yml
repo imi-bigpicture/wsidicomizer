@@ -74,5 +74,9 @@ jobs:
           version: "0.12.6"
       # Audits uv.lock against the OSV database; reads the lockfile directly, so no
       # project install is needed. --locked also asserts uv.lock is up to date.
+      # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath) has no fixed Pillow release, and none of
+      # the code uses ImageMath. It is ignored only until a fixed version exists.
       - name: Audit dependencies
-        run: uv audit --locked --preview-features audit-command
+        run: >-
+          uv audit --locked --preview-features audit-command
+          --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
