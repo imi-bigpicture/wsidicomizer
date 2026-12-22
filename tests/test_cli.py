@@ -39,6 +39,28 @@ class TestCli:
         assert result.exit_code == 2
         assert "does not exist" in result.output
 
+    def test_directory_input_gives_unsupported_error(self, tmp_path):
+        # Arrange
+        runner = CliRunner()
+        input_path = tmp_path.joinpath("slide-folder")
+        input_path.mkdir()
+
+        # Act
+        result = runner.invoke(
+            main,
+            [
+                "-i",
+                str(input_path),
+                "-o",
+                str(tmp_path.joinpath("output")),
+            ],
+        )
+
+        # Assert
+        assert result.exit_code == 1
+        assert "is not supported" in result.output
+        assert isinstance(result.exception, SystemExit)
+
     def test_missing_output_gives_error(self):
         # Arrange
         runner = CliRunner()

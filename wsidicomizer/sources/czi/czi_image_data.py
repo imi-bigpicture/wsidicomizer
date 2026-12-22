@@ -217,6 +217,8 @@ class CziImageData(BaseDicomizerImageData):
 
     @staticmethod
     def detect_format(filepath: Path) -> str | None:
+        if filepath.is_dir():
+            return None
         try:
             with CziFile(filepath):
                 return "czi"
