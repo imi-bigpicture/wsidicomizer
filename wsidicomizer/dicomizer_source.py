@@ -48,7 +48,10 @@ from wsidicom.source import Source
 from wsidicomizer.cache import SharedDecodedFrameCache
 from wsidicomizer.config import get_settings
 from wsidicomizer.encoding import EncoderSelector, PixelFormat
-from wsidicomizer.image_data import BaseDicomizerImageData
+from wsidicomizer.image_data import (
+    BaseDicomizerImageData,
+    StitchedAssociatedImageData,
+)
 from wsidicomizer.metadata import (
     MetadataPostProcessor,
     MetadataPreProcessor,
@@ -351,7 +354,11 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         label = self._create_label_image_data()
         if label is None:
             return []
-        return [self._create_instance(label, ImageType.LABEL)]
+        return [
+            self._create_instance(
+                StitchedAssociatedImageData.as_single_frame(label), ImageType.LABEL
+            )
+        ]
 
     @cached_property
     def overview_instances(  # pyright: ignore[reportIncompatibleMethodOverride]
@@ -360,7 +367,12 @@ class DicomizerSource(Source, metaclass=ABCMeta):
         overview = self._create_overview_image_data()
         if overview is None:
             return []
-        return [self._create_instance(overview, ImageType.OVERVIEW)]
+        return [
+            self._create_instance(
+                StitchedAssociatedImageData.as_single_frame(overview),
+                ImageType.OVERVIEW,
+            )
+        ]
 
     @cached_property
     def thumbnail_instances(  # pyright: ignore[reportIncompatibleMethodOverride]

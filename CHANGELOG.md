@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Label and overview images larger than a tile, as of Leica SCN files and Bio-Formats, are written as a single frame instead of as tiled multi-frame instances.
+
 ## [0.33.0] - 2026-12-02
 
 ### Added
