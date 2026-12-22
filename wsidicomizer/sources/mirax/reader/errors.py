@@ -17,3 +17,11 @@
 
 class MrxsError(Exception):
     """Raised when a path is not a readable MIRAX slide."""
+
+
+class MiraxTileDecodeError(MrxsError):
+    """Raised when a stored tile can not be decoded to the tile the slide states.
+
+    The tile is damaged, or not what the slide says it is. Failing to read the
+    tile's bytes is not this error.
+    """

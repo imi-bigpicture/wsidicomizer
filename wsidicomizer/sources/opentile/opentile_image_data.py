@@ -40,6 +40,7 @@ from wsidicomizer.image_data import (
     BaseDicomizerImageData,
     ComposedLevelImageData,
 )
+from wsidicomizer.unreadable_tile_policy import UnreadableTilePolicy
 
 
 class OpenTileImageData(BaseDicomizerImageData):
@@ -423,6 +424,7 @@ class OpenTileOverlappingLevelImageData(ComposedLevelImageData):
             blank_color,
             encoder,
             decoded_frame_cache,
+            UnreadableTilePolicy.from_settings(()),
         )
         self._tiff_image = tiff_image
 

@@ -23,7 +23,8 @@ from wsidicom.metadata import Image as ImageMetadata
 from wsidicom.thread import ReadExecutor
 
 from wsidicomizer.image_data import ComposedLevelImageData
-from wsidicomizer.sources.mirax.reader import MiraxReader
+from wsidicomizer.sources.mirax.reader import MiraxReader, MiraxTileDecodeError
+from wsidicomizer.unreadable_tile_policy import UnreadableTilePolicy
 
 
 class MiraxLevelImageData(ComposedLevelImageData):
@@ -60,6 +61,7 @@ class MiraxLevelImageData(ComposedLevelImageData):
             mrxs.fill_color,
             encoder,
             decoded_frame_cache,
+            UnreadableTilePolicy.from_settings((MiraxTileDecodeError,)),
         )
         self._mrxs = mrxs
 
@@ -106,6 +108,7 @@ class MiraxFluorescenceLevelImageData(ComposedLevelImageData):
             int(fill[mrxs.channels[0].band]),
             encoder,
             decoded_frame_cache,
+            UnreadableTilePolicy.from_settings((MiraxTileDecodeError,)),
         )
         self._mrxs = mrxs
         self._channels = mrxs.channels

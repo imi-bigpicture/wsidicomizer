@@ -30,7 +30,7 @@ from PIL import Image
 from wsidicom.geometry import Point, Size
 
 from wsidicomizer.sources.mirax.reader.decoder import MiraxDecoderFactory
-from wsidicomizer.sources.mirax.reader.errors import MrxsError
+from wsidicomizer.sources.mirax.reader.errors import MiraxTileDecodeError, MrxsError
 from wsidicomizer.sources.mirax.reader.index import BlobLocation, MiraxIndex
 from wsidicomizer.sources.mirax.reader.slidedat import Channel, Slidedat
 from wsidicomizer.sources.mirax.reader.tile_layout import MiraxTileLayout
@@ -306,11 +306,19 @@ class MiraxReader:
 
         Raises
         ------
-        MrxsError
-            If the tile does not decode to three samples of at least the slide's
-            tile size, or to the dtype of the slide's bit depth.
+        MiraxTileDecodeError
+            If the tile can not be decoded, or does not decode to three samples of
+            at least the slide's tile size, or to the dtype of the slide's bit
+            depth.
         """
-        tile = self._tile_decoder.decode(self._read(location))
+        blob = self._read(location)
+        try:
+            tile = self._tile_decoder.decode(blob)
+        except (RuntimeError, ValueError) as error:
+            # the errors of the codecs
+            raise MiraxTileDecodeError(
+                f"tile at {location} can not be decoded: {error}"
+            ) from error
         tile_size = self._slidedat.tile_size
         if (
             tile.ndim != 3
@@ -318,12 +326,12 @@ class MiraxReader:
             or tile.shape[0] < tile_size.height
             or tile.shape[1] < tile_size.width
         ):
-            raise MrxsError(
+            raise MiraxTileDecodeError(
                 f"tile decodes to shape {tile.shape}, but the slide states a tile "
                 f"size of {tile_size.width}x{tile_size.height} with 3 samples"
             )
         if tile.dtype != self._dtype:
-            raise MrxsError(
+            raise MiraxTileDecodeError(
                 f"tile decodes to {tile.dtype}, but the slide states a bit depth of "
                 f"{self._slidedat.bit_depth} ({self._dtype})"
             )

@@ -35,6 +35,7 @@ from wsidicom.thread import ReadExecutor
 
 from wsidicomizer.config import get_settings
 from wsidicomizer.overlap_index import OverlapIndex, Placement
+from wsidicomizer.unreadable_tile_policy import UnreadableTilePolicy
 
 
 class BaseDicomizerImageData(ImageData):
@@ -381,6 +382,11 @@ class ComposedLevelImageData(PixelLevelImageData):
 
     _TEMPLATE_COUNT = 4
     """Number of region sizes whose filled canvas template is kept."""
+    _BACKGROUND_DEVIATION = 2.0
+    """The highest standard deviation of a channel, in pixel values, of a stored tile
+    that is taken for background. Scanned glass is close to one color, but has noise
+    and some dust. The limit is the same for all bit depths, so the noise of a 16-bit
+    tile can be enough for it not to be taken for background."""
 
     def __init__(
         self,
@@ -391,6 +397,7 @@ class ComposedLevelImageData(PixelLevelImageData):
         blank_color: int | tuple[int, int, int] | None,
         encoder: Encoder,
         decoded_frame_cache: DecodedFrameCache,
+        unreadable_policy: UnreadableTilePolicy,
     ):
         """Create a composed level.
 
@@ -413,6 +420,10 @@ class ComposedLevelImageData(PixelLevelImageData):
             Encoder that encodes every tile.
         decoded_frame_cache: DecodedFrameCache
             Cache of the source to keep decoded stored tiles in.
+        unreadable_policy: UnreadableTilePolicy
+            What to do with a stored tile that is unreadable: the errors
+            `_decode_tile` raises for one, and when to give up. An unreadable tile
+            is replaced by the background. A policy with no errors replaces none.
         """
         super().__init__(
             Size(overlap.image_size.width, overlap.image_size.height),
@@ -423,6 +434,7 @@ class ComposedLevelImageData(PixelLevelImageData):
         )
         self._overlap_index = OverlapIndex(overlap)
         self._fill = fill
+        self._unreadable_policy = unreadable_policy
         self._templates = LRU[Size, np.ndarray](self._TEMPLATE_COUNT)
         self._decoded_frame_cache = decoded_frame_cache
         self._cache_id = uuid4().int
@@ -533,8 +545,92 @@ class ComposedLevelImageData(PixelLevelImageData):
             self._cache_id,
             # one index per grid position, whatever the width of the grid
             (grid_position.y << 32) | grid_position.x,
-            lambda _: self._decode_tile(grid_position),
+            lambda _: self._decode_or_replace_tile(grid_position),
         )
+
+    def _decode_or_replace_tile(self, grid_position: OpenTilePoint) -> np.ndarray:
+        """Decode the stored tile at a grid position, or the background in its
+        place if the tile is unreadable.
+
+        Parameters
+        ----------
+        grid_position: OpenTilePoint
+            (col, row) of the stored tile.
+
+        Returns
+        -------
+        np.ndarray
+            The decoded tile, or if it is unreadable, background covering what is
+            placed of it.
+
+        Raises
+        ------
+        UnreadableTileError
+            If more tiles than allowed are unreadable.
+        """
+        try:
+            return self._decode_tile(grid_position)
+        except self._unreadable_policy.errors as error:
+            self._unreadable_policy.record_error(
+                grid_position, error, self._is_surrounded_by_background(grid_position)
+            )
+        extent = self._overlap_index.extent(grid_position)
+        return np.full(
+            (extent.height, extent.width, len(self._fill)),
+            self._fill,
+            dtype=self._fill.dtype,
+        )
+
+    def _is_surrounded_by_background(self, grid_position: OpenTilePoint) -> bool:
+        """Check if a stored tile probably was background, from its neighbours.
+
+        The tile is probably background if it has at least one stored neighbour,
+        and every stored neighbour looks like background. Neighbours that are not
+        stored are background too, but a tile with none stored is not told apart
+        from an isolated piece of tissue. A neighbour that is unreadable too is not
+        taken for background. This is only called for an unreadable tile, and so
+        does not cost anything when reading.
+
+        Parameters
+        ----------
+        grid_position: OpenTilePoint
+            (col, row) of the unreadable tile.
+
+        Returns
+        -------
+        bool
+            True if the tile probably was background.
+        """
+        neighbours = self._overlap_index.neighbours(grid_position)
+        if len(neighbours) == 0:
+            return False
+        try:
+            neighbour_tiles = (self._decode_tile(neighbour) for neighbour in neighbours)
+            return all(
+                self._looks_like_background(neighbour_tile)
+                for neighbour_tile in neighbour_tiles
+            )
+        except self._unreadable_policy.errors:
+            return False
+
+    @classmethod
+    def _looks_like_background(cls, tile: np.ndarray) -> bool:
+        """Check if a stored tile looks like background: every channel is even.
+
+        The color is not compared to the fill, as scanned background differs from
+        it, by a tint in brightfield and completely in fluorescence.
+
+        Parameters
+        ----------
+        tile: np.ndarray
+            The decoded tile, as a (height, width, samples) array.
+
+        Returns
+        -------
+        bool
+            True if the tile looks like background.
+        """
+        return bool(np.all(tile.std(axis=(0, 1)) <= cls._BACKGROUND_DEVIATION))
 
     def _compose(
         self, region: Region, executor: ReadExecutor | None = None

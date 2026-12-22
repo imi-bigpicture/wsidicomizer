@@ -49,6 +49,14 @@ class Settings(DicomSettings):
     insert_icc_profile_if_missing: bool = True
     """Whether to insert a default ICC profile in the DICOM file if no profile
     is present in the source file or provided metadata."""
+    unreadable_tile_limit: int = 16
+    """Number of stored tiles that can not be read, and that may have held tissue,
+    to replace by the background before a conversion is aborted. Whether a tile may
+    have held tissue is judged from its neighbours. Only sources that decode their
+    stored tiles replace unreadable ones."""
+    unreadable_background_tile_limit: int = 1024
+    """Number of stored tiles that can not be read, and that were probably
+    background, to replace by the background before a conversion is aborted."""
     opentile: OpenTileSettings = field(default_factory=OpenTileSettings)
     """Settings for the opentile source (e.g. used when reading NDPI files)."""
 

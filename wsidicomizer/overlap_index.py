@@ -26,7 +26,7 @@ the pyramid is rebuilt from the base level instead.
 
 from dataclasses import dataclass
 
-from opentile.geometry import Point, Region
+from opentile.geometry import Point, Region, Size
 from opentile.tile_overlap import TileOverlap
 
 
@@ -66,7 +66,12 @@ class OverlapIndex:
         """
         self._bucket_size = bucket_size
         self._buckets: dict[tuple[int, int], list[Placement]] = {}
+        self._extents: dict[Point, Size] = {}
         for tile, tile_placements in overlap.placements.items():
+            self._extents[tile] = Size(
+                max(placement.source.end.x for placement in tile_placements),
+                max(placement.source.end.y for placement in tile_placements),
+            )
             for tile_placement in tile_placements:
                 x, y = tile_placement.position.x, tile_placement.position.y
                 if not (float(x).is_integer() and float(y).is_integer()):
@@ -77,6 +82,45 @@ class OverlapIndex:
                 self._insert(
                     Placement(tile, tile_placement.source, Point(int(x), int(y)))
                 )
+
+    def neighbours(self, tile: Point) -> list[Point]:
+        """Return the placed tiles next to a tile in the grid.
+
+        Parameters
+        ----------
+        tile: Point
+            Grid position of the tile.
+
+        Returns
+        -------
+        list[Point]
+            Grid positions of the placed tiles among the up to eight around the
+            tile, by row and then column.
+        """
+        around = (
+            Point(tile.x + dx, tile.y + dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+        )
+        return [
+            position
+            for position in around
+            if position != tile and position in self._extents
+        ]
+
+    def extent(self, tile: Point) -> Size:
+        """Return how much of a stored tile is placed.
+
+        Parameters
+        ----------
+        tile: Point
+            Grid position of a stored tile of the level.
+
+        Returns
+        -------
+        Size
+            Size of the smallest decoded tile from the top left that holds every
+            placed region of the tile.
+        """
+        return self._extents[tile]
 
     def _insert(self, placement: Placement) -> None:
         """Add a placement to every bucket it overlaps.

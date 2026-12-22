@@ -27,6 +27,7 @@ from wsidicom.metadata import Image as ImageMetadata
 
 from wsidicomizer.cache import SharedDecodedFrameCache
 from wsidicomizer.image_data import ComposedLevelImageData
+from wsidicomizer.unreadable_tile_policy import UnreadableTilePolicy
 
 BLACK = np.array([0, 0, 0], dtype=np.uint8)
 
@@ -45,6 +46,7 @@ class InMemoryComposedLevel(ComposedLevelImageData):
             (0, 0, 0),
             Encoder.create_for_settings(JpegSettings()),
             cache := SharedDecodedFrameCache(1024 * 1024),
+            UnreadableTilePolicy.from_settings(()),
         )
         self.cache = cache
         self._tiles = tiles

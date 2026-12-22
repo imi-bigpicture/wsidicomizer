@@ -19,10 +19,15 @@ reverse-engineered from https://openslide.org/formats/mirax/ and verified
 against the openslide test slides; no openslide code was used.
 """
 
-from wsidicomizer.sources.mirax.reader.errors import MrxsError
+from wsidicomizer.sources.mirax.reader.errors import MiraxTileDecodeError, MrxsError
 from wsidicomizer.sources.mirax.reader.mirax_reader import (
     MiraxAssociatedImageType,
     MiraxReader,
 )
 
-__all__ = ["MrxsError", "MiraxAssociatedImageType", "MiraxReader"]
+__all__ = [
+    "MiraxAssociatedImageType",
+    "MiraxReader",
+    "MiraxTileDecodeError",
+    "MrxsError",
+]

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A MIRAX tile that can not be decoded is replaced by the background, and logged with its position, instead of aborting the conversion. Whether a tile probably was background is judged from its neighbours. If more than `unreadable_tile_limit` (16 by default) unreadable tiles may have held tissue, or more than `unreadable_background_tile_limit` (1024 by default) were probably background, the conversion is aborted with `UnreadableTileError`.
+
 ### Fixed
 
 - Label and overview images larger than a tile, as of Leica SCN files and Bio-Formats, are written as a single frame instead of as tiled multi-frame instances.

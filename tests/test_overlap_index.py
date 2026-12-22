@@ -94,3 +94,52 @@ class TestOverlapIndex:
 
         # Assert - the right-hand tile is pasted last, so it wins the overlap
         assert [placement.tile for placement in found] == [Point(0, 0), Point(1, 0)]
+
+    def test_extent_covers_every_placed_region_of_a_tile(self):
+        # Arrange - one stored 4x2 tile packing two 2x2 regions
+        overlap = TileOverlap(
+            Size(8, 4),
+            {
+                Point(0, 0): [
+                    TilePlacement(Region(Point(0, 0), Size(2, 2)), PointF(0, 0)),
+                    TilePlacement(Region(Point(2, 0), Size(2, 2)), PointF(5, 1)),
+                ]
+            },
+        )
+        index = OverlapIndex(overlap)
+
+        # Act
+        extent = index.extent(Point(0, 0))
+
+        # Assert
+        assert extent == Size(4, 2)
+
+    @pytest.mark.parametrize("whole_tile", [4], indirect=True)
+    def test_neighbours_are_the_placed_tiles_around_a_tile(self, whole_tile: Region):
+        # Arrange - a 4x4 grid of tiles without the one at (1, 0)
+        overlap = TileOverlap(
+            Size(16, 16),
+            {
+                Point(x, y): [TilePlacement(whole_tile, PointF(x * 4, y * 4))]
+                for y in range(4)
+                for x in range(4)
+                if (x, y) != (1, 0)
+            },
+        )
+        index = OverlapIndex(overlap)
+
+        # Act
+        inside = index.neighbours(Point(1, 1))
+        corner = index.neighbours(Point(3, 3))
+
+        # Assert
+        assert inside == [
+            Point(0, 0),
+            Point(2, 0),
+            Point(0, 1),
+            Point(2, 1),
+            Point(0, 2),
+            Point(1, 2),
+            Point(2, 2),
+        ]
+        assert corner == [Point(2, 2), Point(3, 2), Point(2, 3)]
