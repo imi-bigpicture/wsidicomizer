@@ -647,7 +647,7 @@ class PixelSingleImageData(PixelImageData):
 
     def __init__(
         self,
-        image: Image,
+        image: Image | np.ndarray,
         blank_color: int | tuple[int, int, int] | None,
         encoder: Encoder,
     ) -> None:
@@ -655,7 +655,7 @@ class PixelSingleImageData(PixelImageData):
 
         Parameters
         ----------
-        image: Image
+        image: Image | np.ndarray
             The image. An alpha channel is composited over the blank color.
         blank_color: int | tuple[int, int, int] | None
             Background color, or None for the encoder's default.
@@ -713,7 +713,7 @@ class PixelAssociatedImageData(PixelSingleImageData):
 
     def __init__(
         self,
-        image: Image,
+        image: Image | np.ndarray,
         blank_color: int | tuple[int, int, int] | None,
         encoder: Encoder,
         image_coordinate_system: ImageCoordinateSystem | None = None,
@@ -722,7 +722,7 @@ class PixelAssociatedImageData(PixelSingleImageData):
 
         Parameters
         ----------
-        image: Image
+        image: Image | np.ndarray
             The image.
         blank_color: int | tuple[int, int, int] | None
             Background color, or None for the encoder's default.
@@ -746,6 +746,67 @@ class PixelAssociatedImageData(PixelSingleImageData):
     @property
     def imaged_size(self) -> SizeMm | None:
         return None
+
+
+class StitchedAssociatedImageData(PixelAssociatedImageData):
+    """A tiled label or overview image, stitched into the single frame these images
+    are to be stored as, and encoded anew."""
+
+    def __init__(self, tiled: BaseDicomizerImageData) -> None:
+        """Stitch the decoded tiles of an image.
+
+        Parameters
+        ----------
+        tiled: BaseDicomizerImageData
+            The tiled image.
+        """
+        tiles = list(
+            tiled.get_decoded_tiles(
+                tiled.plane_region.iterate_all(),
+                tiled.focal_planes[0],
+                tiled.optical_paths[0],
+            )
+        )
+        columns = tiled.tiled_size.width
+        rows = [
+            np.concatenate(tiles[start : start + columns], axis=1)
+            for start in range(0, len(tiles), columns)
+        ]
+        image = np.concatenate(rows, axis=0)[
+            : tiled.image_size.height, : tiled.image_size.width
+        ]
+        super().__init__(
+            image, tiled.blank_color, tiled.encoder, tiled.image_coordinate_system
+        )
+        # Without a transcoder the tiles are as stored, so their compression is
+        # part of the history of the pixels. The new encoding is added to it on
+        # save, as for every image with a transcoder.
+        self._lossy_compression = None if tiled.transcoder else tiled.lossy_compression
+
+    @classmethod
+    def as_single_frame(
+        cls, image_data: BaseDicomizerImageData
+    ) -> BaseDicomizerImageData:
+        """Return image data of one frame, as label and overview images are to be
+        stored as.
+
+        Parameters
+        ----------
+        image_data: BaseDicomizerImageData
+            The image data, tiled or not.
+
+        Returns
+        ----------
+        BaseDicomizerImageData
+            The image data if it is of one frame, otherwise stitched to one.
+        """
+        if image_data.tiled_size.area == 1:
+            return image_data
+        return cls(image_data)
+
+    @property
+    def lossy_compression(self) -> list[LossyCompression] | None:
+        return self._lossy_compression
 
 
 class PixelThumbnailImageData(PixelSingleImageData):

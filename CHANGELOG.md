@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Label and overview images larger than a tile, as of Leica SCN files and Bio-Formats, are written as a single frame instead of as tiled multi-frame instances.
 - Opening a directory as input reports that the source is not supported instead of a CZI `IsADirectoryError` traceback.
 
 ## [0.33.0] - 2026-12-02
