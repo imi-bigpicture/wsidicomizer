@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-22
+
+### Changed
+
+- Requires wsidicom 0.38.1 and opentile 0.29.
+
 ### Fixed
 
+- Transcoding to JPEG 2000, HTJ2K or JPEG XL no longer collects the decoded tiles of a level in memory.
 - Label and overview images larger than a tile, as of Leica SCN files and Bio-Formats, are written as a single frame instead of as tiled multi-frame instances.
 - Opening a directory as input reports that the source is not supported instead of a CZI `IsADirectoryError` traceback.
 
